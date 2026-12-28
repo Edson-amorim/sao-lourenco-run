@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>São Lourenço Run — Cadastro de Corredores e Comunicados da Diretoria</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo-principal">Pular para o conteúdo principal</a>
+
+  <header class="site-header">
+    <div class="container">
+      <p class="eyebrow">Grupo de Corrida</p>
+      <h1>São Lourenço Run</h1>
+      <p class="subtitle">
+        Página oficial de cadastro de corredores e envio de comunicados da diretoria por e-mail.
+      </p>
+
+      <nav aria-label="Navegação principal" class="main-nav">
+        <ul>
+          <li><a href="#secao-cadastro">Cadastro de corredores</a></li>
+          <li><a href="#secao-mural">Comunicados da diretoria</a></li>
+          <li><a href="#secao-diretoria">Espaço da diretoria</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="conteudo-principal" class="container" tabindex="-1">
+    <section aria-labelledby="titulo-resumo" class="card summary-card">
+      <h2 id="titulo-resumo">Resumo do grupo</h2>
+      <ul class="summary-list">
+        <li>
+          Corredores cadastrados: <strong id="resumo-corredores">0</strong>
+        </li>
+        <li>
+          Comunicados publicados: <strong id="resumo-comunicados">0</strong>
+        </li>
+        <li>
+          Modo de disparo de e-mail:
+          <strong id="resumo-modo-email">
+            {% if email_mode == 'smtp' %}SMTP real (envio externo ativo){% else %}Simulação local (sandbox com histórico salvo){% endif %}
+          </strong>
+        </li>
+      </ul>
+    </section>
+
+    <section id="secao-cadastro" aria-labelledby="titulo-cadastro" class="card">
+      <h2 id="titulo-cadastro">Cadastro de Corredores</h2>
+      <p>
+        Preencha seus dados para participar do São Lourenço Run. Ao concluir, você receberá
+        um e-mail de confirmação e passará a receber os avisos oficiais da diretoria.
+      </p>
+
+      <form id="form-cadastro" novalidate>
+        <div class="field">
+          <label for="cadastro-nome">Nome completo (obrigatório)</label>
+          <input
+            id="cadastro-nome"
+            name="name"
+            type="text"
+            required
+            minlength="2"
+            autocomplete="name"
+            placeholder="Exemplo: Maria Aparecida Silva"
+          >
+        </div>
+
+        <div class="field">
+          <label for="cadastro-email">Endereço de e-mail (obrigatório)</label>
+          <input
+            id="cadastro-email"
+            name="email"
+            type="email"
+            required
+            autocomplete="email"
+            placeholder="Exemplo: maria@exemplo.com"
+          >
+        </div>
+
+        <div class="field">
+          <label for="cadastro-telefone">Telefone ou WhatsApp (opcional)</label>
+          <input
+            id="cadastro-telefone"
+            name="phone"
+            type="tel"
+            autocomplete="tel"
+            placeholder="Exemplo: (35) 99999-0000"
+          >
+        </div>
+
+        <div class="field">
+          <label for="cadastro-nivel">Nível atual de corrida</label>
+          <select id="cadastro-nivel" name="pace_level">
+            <option value="iniciante">Iniciante (caminhada e corrida leve)</option>
+            <option value="intermediario">Intermediário (treinos regulares de 5 km a 10 km)</option>
+            <option value="avancado">Avançado (provas longas e treinos intensos)</option>
+          </select>
+        </div>
+
+        <div class="field checkbox-field">
+          <input
+            id="cadastro-aceita-email"
+            name="accepts_emails"
+            type="checkbox"
+            checked
+          >
+          <label for="cadastro-aceita-email">
+            Autorizo receber comunicados da diretoria do São Lourenço Run neste e-mail
+          </label>
+        </div>
+
+        <button type="submit" class="btn-primary">Concluir cadastro</button>
+      </form>
+
+      <div
+        id="feedback-cadastro"
+        class="feedback"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
+    </section>
+
+    <section id="secao-mural" aria-labelledby="titulo-mural" class="card">
+      <div class="section-header">
+        <h2 id="titulo-mural">Mural de Comunicados da Diretoria</h2>
+        <button type="button" id="btn-atualizar-mural" class="btn-secondary">
+          Atualizar comunicados
+        </button>
+      </div>
+      <p>
+        Todos os comunicados oficiais publicados pela diretoria do grupo ficam disponíveis abaixo.
+      </p>
+      <div id="lista-comunicados" aria-live="polite">
+        <p>Carregando comunicados...</p>
+      </div>
+    </section>
+
+    <section id="secao-diretoria" aria-labelledby="titulo-diretoria" class="card board-card">
+      <h2 id="titulo-diretoria">Espaço da Diretoria</h2>
+      <p>
+        Área exclusiva para a diretoria publicar avisos, disparar comunicados para todos os
+        e-mails cadastrados, enviar a lista de corredores por e-mail e acompanhar o histórico de envios.
+      </p>
+
+      <div class="board-auth-box">
+        <div class="field">
+          <label for="diretoria-chave">Chave de acesso da diretoria</label>
+          <input
+            id="diretoria-chave"
+            name="board_key"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Digite a chave definida no arquivo .env"
+          >
+        </div>
+        <div class="actions-row">
+          <button type="button" id="btn-carregar-diretoria" class="btn-secondary">
+            Validar chave e carregar painel da diretoria
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="feedback-diretoria"
+        class="feedback"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
+
+      <h3>Publicar e enviar comunicado por e-mail</h3>
+      <form id="form-comunicado" novalidate>
+        <div class="field">
+          <label for="comunicado-titulo">Título do comunicado (obrigatório)</label>
+          <input
+            id="comunicado-titulo"
+            name="title"
+            type="text"
+            required
+            minlength="3"
+            placeholder="Exemplo: Treino coletivo de domingo no Parque das Águas"
+          >
+        </div>
+
+        <div class="field">
+          <label for="comunicado-categoria">Categoria do comunicado</label>
+          <select id="comunicado-categoria" name="category">
+            <option value="geral">Comunicado geral</option>
+            <option value="treino">Treino</option>
+            <option value="evento">Evento</option>
+            <option value="aviso">Aviso importante</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="comunicado-autor">Responsável na diretoria (obrigatório)</label>
+          <input
+            id="comunicado-autor"
+            name="author"
+            type="text"
+            required
+            minlength="2"
+            placeholder="Exemplo: Diretoria Técnica"
+          >
+        </div>
+
+        <div class="field">
+          <label for="comunicado-nivel-alvo">Público de e-mails por nível</label>
+          <select id="comunicado-nivel-alvo" name="target_pace_level">
+            <option value="">Todos os corredores cadastrados que aceitam e-mail</option>
+            <option value="iniciante">Somente nível Iniciante</option>
+            <option value="intermediario">Somente nível Intermediário</option>
+            <option value="avancado">Somente nível Avançado</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="comunicado-emails-extras">E-mails extras opcionais (separados por vírgula)</label>
+          <input
+            id="comunicado-emails-extras"
+            name="extra_recipients"
+            type="text"
+            placeholder="Exemplo: convidado@exemplo.com, imprensa@exemplo.com"
+          >
+        </div>
+
+        <div class="field">
+          <label for="comunicado-mensagem">Texto do comunicado (obrigatório)</label>
+          <textarea
+            id="comunicado-mensagem"
+            name="body"
+            rows="5"
+            required
+            minlength="5"
+            placeholder="Escreva todos os detalhes de horário, local e orientações."
+          ></textarea>
+        </div>
+
+        <div class="field checkbox-field">
+          <input
+            id="comunicado-enviar-agora"
+            name="send_immediately"
+            type="checkbox"
+            checked
+          >
+          <label for="comunicado-enviar-agora">
+            Disparar este comunicado imediatamente para os e-mails selecionados
+          </label>
+        </div>
+
+        <button type="submit" class="btn-primary">Publicar comunicado</button>
+      </form>
+
+      <h3>Enviar lista de cadastrados por e-mail</h3>
+      <form id="form-exportar-email" novalidate>
+        <div class="field">
+          <label for="exportar-email-destino">E-mail de destino do relatório</label>
+          <input
+            id="exportar-email-destino"
+            name="target_email"
+            type="email"
+            value="{{ board_email }}"
+            placeholder="Exemplo: diretoria@saolourencorun.org"
+          >
+        </div>
+        <button type="submit" class="btn-secondary">
+          Enviar lista completa de corredores para este e-mail
+        </button>
+      </form>
+
+      <h3>Corredores cadastrados</h3>
+      <div id="lista-membros-diretoria">
+        <p>Informe a chave de acesso da diretoria e acione "Validar chave e carregar painel da diretoria" para consultar os cadastrados.</p>
+      </div>
+
+      <h3>Histórico de e-mails enviados</h3>
+      <div id="lista-historico-emails">
+        <p>O histórico de disparos aparecerá aqui após validar a chave da diretoria.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>São Lourenço Run — Sistema modular desenvolvido com foco em acessibilidade e testes automatizados (TDD).</p>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
