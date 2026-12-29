@@ -115,3 +115,17 @@ class UserRepository:
             conn.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
             cursor = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
         return cursor.rowcount > 0
+
+    def count_by_role(self, role: str) -> int:
+        with self.database.connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS total FROM users WHERE role = ?", (role,)
+            ).fetchone()
+        return int(row["total"])
+
+    def list_by_role(self, role: str) -> list[UserAccount]:
+        with self.database.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM users WHERE role = ? ORDER BY name ASC", (role,)
+            ).fetchall()
+        return [self._row_to_account(row) for row in rows]

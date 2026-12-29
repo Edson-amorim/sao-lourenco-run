@@ -23,6 +23,7 @@
           <li><a href="#secao-cadastro">Cadastro de corredores</a></li>
           <li><a href="#secao-mural">Comunicados da diretoria</a></li>
           <li><a href="#secao-diretoria">Espaço da diretoria</a></li>
+          <li><a href="#secao-ajuda">Ajuda e vídeo tutorial</a></li>
         </ul>
       </nav>
     </div>
@@ -356,6 +357,46 @@
       <div id="lista-historico-emails">
         <p>O histórico de disparos aparecerá aqui após validar a chave da diretoria.</p>
       </div>
+    </section>
+
+    <section id="secao-ajuda" aria-labelledby="titulo-ajuda" class="card">
+      <h2 id="titulo-ajuda">Ajuda — Como Usar o São Lourenço Run</h2>
+      <p>
+        Assista e ouça o vídeo tutorial narrado em português com legendas, ou abra a transcrição
+        completa em texto abaixo.
+      </p>
+
+      <video
+        id="video-tutorial"
+        class="tutorial-video"
+        controls
+        preload="metadata"
+        aria-label="Vídeo tutorial narrado de como utilizar o aplicativo São Lourenço Run"
+      >
+        <source src="{{ url_for('static', filename='tutorial_sao_lourenco_run.mp4') }}" type="video/mp4">
+        <track
+          kind="captions"
+          src="{{ url_for('static', filename='tutorial_sao_lourenco_run.vtt') }}"
+          srclang="pt-BR"
+          label="Português (Brasil)"
+          default
+        >
+        Seu navegador não suporta a reprodução de vídeo HTML5. Utilize a transcrição completa abaixo.
+      </video>
+
+      <details id="transcricao-tutorial" class="transcript-box">
+        <summary>Ler transcrição completa do vídeo tutorial</summary>
+        <ol>
+          <li>Apresentação: o aplicativo São Lourenço Run foi desenvolvido com compatibilidade nativa para TalkBack, Switch Access, Voice Access e leitores de tela.</li>
+          <li>Passo 1: antes do login, escolha o perfil Diretor ou Associado e acione Continuar para login.</li>
+          <li>Passo 2: na tela de login, informe nome de usuário, e-mail ou telefone com DDD, digite a senha e toque em Entrar.</li>
+          <li>Área do Associado: consulta dos dados de corredor e leitura dos comunicados oficiais. Associados não criam nem removem contas.</li>
+          <li>Painel do Diretor: resumo do grupo e publicação de comunicados oficiais.</li>
+          <li>Cadastro e remoção de associados: exclusivos do Diretor, com confirmação antes de remover.</li>
+          <li>Gestão de diretores e saída da diretoria: um Diretor pode cadastrar outros diretores, remover a própria conta ao sair ou ser removido por outro diretor, mantendo pelo menos um diretor ativo e preservando tudo o que foi feito antes da saída.</li>
+          <li>Navegação com TalkBack: deslize para a direita ou esquerda para percorrer os controles, dê dois toques para confirmar e use o botão Ajuda no topo da tela quando precisar.</li>
+        </ol>
+      </details>
     </section>
   </main>
 

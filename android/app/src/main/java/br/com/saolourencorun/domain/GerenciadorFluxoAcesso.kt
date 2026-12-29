@@ -107,17 +107,52 @@ class GerenciadorFluxoAcesso(
         telefone: String,
         senha: String,
         nivelCorrida: NivelCorrida = NivelCorrida.INICIANTE
+    ): ResultadoOperacao<Usuario> = cadastrarUsuarioPeloDiretor(
+        perfilDestino = PerfilUsuario.ASSOCIADO,
+        nomeCompleto = nomeCompleto,
+        nomeUsuario = nomeUsuario,
+        email = email,
+        telefone = telefone,
+        senha = senha,
+        nivelCorrida = nivelCorrida
+    )
+
+    fun cadastrarDiretor(
+        nomeCompleto: String,
+        nomeUsuario: String,
+        email: String,
+        telefone: String,
+        senha: String,
+        nivelCorrida: NivelCorrida = NivelCorrida.INTERMEDIARIO
+    ): ResultadoOperacao<Usuario> = cadastrarUsuarioPeloDiretor(
+        perfilDestino = PerfilUsuario.DIRETOR,
+        nomeCompleto = nomeCompleto,
+        nomeUsuario = nomeUsuario,
+        email = email,
+        telefone = telefone,
+        senha = senha,
+        nivelCorrida = nivelCorrida
+    )
+
+    private fun cadastrarUsuarioPeloDiretor(
+        perfilDestino: PerfilUsuario,
+        nomeCompleto: String,
+        nomeUsuario: String,
+        email: String,
+        telefone: String,
+        senha: String,
+        nivelCorrida: NivelCorrida
     ): ResultadoOperacao<Usuario> {
         val sessao = sessaoAtual
             ?: return ResultadoOperacao.Erro(
                 CodigoErro.NAO_AUTORIZADO,
-                "Apenas o perfil Diretor pode cadastrar novos associados. Faça login como Diretor."
+                "Apenas o perfil Diretor pode cadastrar novos usuários. Faça login como Diretor."
             )
 
         if (sessao.perfilSelecionado != PerfilUsuario.DIRETOR) {
             return ResultadoOperacao.Erro(
                 CodigoErro.NAO_AUTORIZADO,
-                "Apenas o perfil Diretor pode cadastrar novos associados. Associados não criam conta."
+                "Apenas o perfil Diretor pode cadastrar novos usuários. Associados não criam conta."
             )
         }
 
@@ -182,7 +217,7 @@ class GerenciadorFluxoAcesso(
         val salvo = usuarioRepositorio.salvar(
             Usuario(
                 id = 0L,
-                perfil = PerfilUsuario.ASSOCIADO,
+                perfil = perfilDestino,
                 nomeCompleto = nomeLimpo,
                 nomeUsuario = usuarioLimpo,
                 email = emailLimpo,
@@ -191,9 +226,10 @@ class GerenciadorFluxoAcesso(
                 senhaHash = ValidadorCredenciais.gerarHashSenha(senha)
             )
         )
+        val rotuloPerfil = perfilDestino.rotulo
         return ResultadoOperacao.Sucesso(
             dados = salvo,
-            mensagemAcessivel = "Associado ${salvo.nomeCompleto} cadastrado pelo diretor com sucesso. O associado já pode entrar usando nome de usuário, e-mail ou telefone."
+            mensagemAcessivel = "$rotuloPerfil ${salvo.nomeCompleto} cadastrado com sucesso. Já pode entrar usando nome de usuário, e-mail ou telefone."
         )
     }
 
@@ -270,6 +306,44 @@ class GerenciadorFluxoAcesso(
         )
     }
 
+    fun listarDiretores(): ResultadoOperacao<List<Usuario>> {
+        val sessao = sessaoAtual
+            ?: return ResultadoOperacao.Erro(
+                CodigoErro.NAO_AUTORIZADO,
+                "Faça login no perfil Diretor para consultar diretores."
+            )
+
+        if (sessao.perfilSelecionado != PerfilUsuario.DIRETOR) {
+            return ResultadoOperacao.Erro(
+                CodigoErro.NAO_AUTORIZADO,
+                "A consulta da lista de diretores é exclusiva do perfil Diretor."
+            )
+        }
+
+        val diretores = usuarioRepositorio.listarPorPerfil(PerfilUsuario.DIRETOR)
+        return ResultadoOperacao.Sucesso(
+            dados = diretores,
+            mensagemAcessivel = "Encontrados ${diretores.size} diretor(es) ativo(s)."
+        )
+    }
+
+    fun removerPropriaContaDiretor(): ResultadoOperacao<Usuario> {
+        val sessao = sessaoAtual
+            ?: return ResultadoOperacao.Erro(
+                CodigoErro.NAO_AUTORIZADO,
+                "Apenas o perfil Diretor pode remover a própria conta ao sair da diretoria."
+            )
+
+        if (sessao.perfilSelecionado != PerfilUsuario.DIRETOR) {
+            return ResultadoOperacao.Erro(
+                CodigoErro.NAO_AUTORIZADO,
+                "Associados não podem remover a própria conta. Solicite ao Diretor."
+            )
+        }
+
+        return removerUsuario(sessao.usuario.id)
+    }
+
     fun removerUsuario(idUsuario: Long): ResultadoOperacao<Usuario> {
         val sessao = sessaoAtual
             ?: return ResultadoOperacao.Erro(
@@ -291,9 +365,25 @@ class GerenciadorFluxoAcesso(
             )
 
         if (alvo.perfil == PerfilUsuario.DIRETOR) {
-            return ResultadoOperacao.Erro(
-                CodigoErro.VALIDACAO,
-                "Não é permitido remover uma conta do perfil Diretor."
+            val diretoresAtivos = usuarioRepositorio.listarPorPerfil(PerfilUsuario.DIRETOR)
+            if (diretoresAtivos.size <= 1) {
+                return ResultadoOperacao.Erro(
+                    CodigoErro.VALIDACAO,
+                    "Não é possível remover o único diretor ativo. Cadastre outro diretor antes de sair da diretoria."
+                )
+            }
+            usuarioRepositorio.removerPorId(alvo.id)
+            if (alvo.id == sessao.usuario.id) {
+                sessaoAtual = null
+                perfilSelecionado = null
+                return ResultadoOperacao.Sucesso(
+                    dados = alvo,
+                    mensagemAcessivel = "Sua conta de diretor foi removida com sucesso. Tudo o que você publicou e cadastrou antes de sair foi mantido."
+                )
+            }
+            return ResultadoOperacao.Sucesso(
+                dados = alvo,
+                mensagemAcessivel = "Diretor ${alvo.nomeCompleto} removido com sucesso. Tudo o que ele fez antes de sair foi mantido."
             )
         }
 

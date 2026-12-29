@@ -150,3 +150,28 @@ Cenário BDD: Dado que apenas o perfil Diretor pode remover usuários, quando um
    - Consulta no banco retorna `contaEncontrada` = `nula`.
    - `sessaoAtual` permanece `nula`.
    - `resultado` = `ERRO (CREDENCIAIS_INVALIDAS)` (HTTP 401 na API Python).
+
+## Fluxo 8: Saída da Diretoria (Próprio Diretor ou Outro Diretor) com Histórico Mantido
+
+Cenário BDD: Dado que um diretor pode sair da diretoria removendo a própria conta ou sendo removido por outro diretor, quando houver outro diretor ativo no sistema, então a conta do ex-diretor é removida e tudo o que ele publicou e cadastrou antes de sair permanece mantido.
+
+1. Tentativa de remover o único diretor ativo:
+   - `diretoresAtivos.size` = `1`.
+   - Diretor 1 aciona "Sair da diretoria e remover minha conta".
+   - Decisão (`diretoresAtivos.size <= 1`): verdadeiro.
+   - `resultado` = `ERRO (VALIDACAO)` (HTTP 400 na API Python).
+   - Mensagem anunciada: "Não é possível remover o único diretor ativo. Cadastre outro diretor antes de sair da diretoria."
+2. Diretor 1 registra histórico e cadastra novos diretores:
+   - Diretor 1 publica o comunicado `"Histórico preservado"` e cadastra `diretor.dois` e `diretor.tres`.
+   - `diretoresAtivos.size` passa a ser `3`.
+3. Diretor 1 sai da diretoria removendo a própria conta:
+   - Decisão (`diretoresAtivos.size <= 1`): falso (`3 > 1`).
+   - Conta `diretor.slr` é removida da tabela de usuários (sem tocar em comunicados nem associados).
+   - `sessaoAtual` passa a ser `nula`, `perfilSelecionado` volta para `nulo`.
+   - `resultado` = `SUCESSO`. Tela retorna ao Passo 1 (Escolha de perfil).
+   - Mensagem anunciada: "Sua conta de diretor foi removida com sucesso. Tudo o que você publicou e cadastrou antes de sair foi mantido."
+4. Outro diretor remove ex-diretor que não removeu a própria conta:
+   - `diretor.tres` escolhe perfil `DIRETOR`, autentica e remove `diretor.dois` (`diretoresAtivos.size` era `2`, passa a ser `1`).
+   - `resultado` = `SUCESSO`. Sessão do `diretor.tres` continua ativa.
+5. Verificação de preservação do histórico:
+   - O comunicado `"Histórico preservado"` publicado pelo Diretor 1 continua disponível no mural para diretores e associados, assim como todos os associados cadastrados durante a gestão dele.

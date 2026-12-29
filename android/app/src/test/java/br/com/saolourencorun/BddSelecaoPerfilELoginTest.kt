@@ -255,4 +255,95 @@ class BddSelecaoPerfilELoginTest {
         val loginRemovido = gerenciador.entrar("maria.slr", "Associado#2026")
         assertEquals(CodigoErro.CREDENCIAIS_INVALIDAS, (loginRemovido as ResultadoOperacao.Erro).codigo)
     }
+
+    @Test
+    fun dadoDoisDiretores_quandoDiretorSaiERemovePropriaConta_entaoPreservaTudoQueEleFez() {
+        // Dado que o Diretor 1 entra, publica comunicado, cadastra associado e cadastra o Diretor 2
+        gerenciador.selecionarPerfil(PerfilUsuario.DIRETOR)
+        assertTrue(gerenciador.entrar("diretor.slr", "Diretoria#2026") is ResultadoOperacao.Sucesso)
+
+        assertTrue(
+            gerenciador.publicarComunicado(
+                titulo = "Plano de treinos de verão",
+                categoria = "Treino",
+                mensagem = "Hidratação reforçada a cada 3 km no Parque das Águas."
+            ) is ResultadoOperacao.Sucesso
+        )
+        assertTrue(
+            gerenciador.cadastrarAssociado(
+                nomeCompleto = "Helena Martins",
+                nomeUsuario = "helena.run",
+                email = "helena@exemplo.com",
+                telefone = "(35) 99222-8899",
+                senha = "SenhaHelena#1"
+            ) is ResultadoOperacao.Sucesso
+        )
+        assertTrue(
+            gerenciador.cadastrarDiretor(
+                nomeCompleto = "Paulo Diretor",
+                nomeUsuario = "paulo.dir",
+                email = "paulo@saolourencorun.org",
+                telefone = "(35) 99999-0010",
+                senha = "SenhaPaulo#2026"
+            ) is ResultadoOperacao.Sucesso
+        )
+
+        // Quando o Diretor 1 sai da diretoria removendo a própria conta
+        val saida = gerenciador.removerPropriaContaDiretor()
+        assertTrue(saida is ResultadoOperacao.Sucesso)
+
+        // Então a sessão do Diretor 1 é encerrada e ele não consegue mais entrar
+        assertNull(gerenciador.sessaoAtual)
+        gerenciador.selecionarPerfil(PerfilUsuario.DIRETOR)
+        assertEquals(
+            CodigoErro.CREDENCIAIS_INVALIDAS,
+            (gerenciador.entrar("diretor.slr", "Diretoria#2026") as ResultadoOperacao.Erro).codigo
+        )
+
+        // Mas o Diretor 2 entra e tudo que o Diretor 1 publicou e cadastrou permanece intacto
+        assertTrue(gerenciador.entrar("paulo.dir", "SenhaPaulo#2026") is ResultadoOperacao.Sucesso)
+        assertTrue(gerenciador.listarComunicados().any { it.titulo == "Plano de treinos de verão" })
+        val associados = (gerenciador.listarAssociados() as ResultadoOperacao.Sucesso).dados
+        assertTrue(associados.any { it.nomeUsuario == "helena.run" })
+    }
+
+    @Test
+    fun dadoExDiretorNaoRemoveuConta_quandoOutroDiretorRemove_entaoExcluiEMantemHistorico() {
+        // Dado que o Diretor 1 publica um comunicado, cadastra a Diretora 2 e sai sem remover a própria conta
+        gerenciador.selecionarPerfil(PerfilUsuario.DIRETOR)
+        val diretor1 = (gerenciador.entrar("diretor.slr", "Diretoria#2026") as ResultadoOperacao.Sucesso).dados.usuario
+
+        assertTrue(
+            gerenciador.publicarComunicado(
+                titulo = "Aviso de percurso",
+                categoria = "Aviso",
+                mensagem = "Largada oficial mantida na entrada principal."
+            ) is ResultadoOperacao.Sucesso
+        )
+        assertTrue(
+            gerenciador.cadastrarDiretor(
+                nomeCompleto = "Clara Diretora",
+                nomeUsuario = "clara.dir",
+                email = "clara@saolourencorun.org",
+                telefone = "(35) 99999-0020",
+                senha = "SenhaClara#2026"
+            ) is ResultadoOperacao.Sucesso
+        )
+        gerenciador.sair()
+
+        // Quando a Diretora 2 entra e remove a conta do Diretor 1
+        gerenciador.selecionarPerfil(PerfilUsuario.DIRETOR)
+        assertTrue(gerenciador.entrar("clara.dir", "SenhaClara#2026") is ResultadoOperacao.Sucesso)
+        val remocao = gerenciador.removerUsuario(diretor1.id)
+        assertTrue(remocao is ResultadoOperacao.Sucesso)
+
+        // Então o comunicado do Diretor 1 continua mantido e ele não entra mais
+        assertTrue(gerenciador.listarComunicados().any { it.titulo == "Aviso de percurso" })
+        gerenciador.sair()
+        gerenciador.selecionarPerfil(PerfilUsuario.DIRETOR)
+        assertEquals(
+            CodigoErro.CREDENCIAIS_INVALIDAS,
+            (gerenciador.entrar("diretor.slr", "Diretoria#2026") as ResultadoOperacao.Erro).codigo
+        )
+    }
 }

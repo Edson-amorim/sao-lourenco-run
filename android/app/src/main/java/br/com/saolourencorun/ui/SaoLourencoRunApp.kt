@@ -1,10 +1,14 @@
 package br.com.saolourencorun.ui
 
+import android.net.Uri
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,12 +36,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -49,8 +55,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import br.com.saolourencorun.R
 import br.com.saolourencorun.domain.Comunicado
 import br.com.saolourencorun.domain.GerenciadorFluxoAcesso
+import br.com.saolourencorun.domain.GuiaAjuda
 import br.com.saolourencorun.domain.NivelCorrida
 import br.com.saolourencorun.domain.PerfilUsuario
 import br.com.saolourencorun.domain.ResultadoOperacao
@@ -61,8 +70,10 @@ private enum class TelaAtual {
     ESCOLHA_PERFIL,
     LOGIN,
     CADASTRO_ASSOCIADO,
+    CADASTRO_DIRETOR,
     PAINEL_DIRETOR,
-    PAINEL_ASSOCIADO
+    PAINEL_ASSOCIADO,
+    AJUDA
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,6 +82,7 @@ fun SaoLourencoRunApp(gerenciador: GerenciadorFluxoAcesso) {
     val esquemaCores = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
 
     var telaAtual by remember { mutableStateOf(TelaAtual.ESCOLHA_PERFIL) }
+    var telaAnteriorAjuda by remember { mutableStateOf(TelaAtual.ESCOLHA_PERFIL) }
     var perfilEscolhido by remember { mutableStateOf<PerfilUsuario?>(null) }
     var sessaoAtiva by remember { mutableStateOf<SessaoAutenticada?>(null) }
     var mensagemStatus by remember { mutableStateOf("") }
@@ -85,6 +97,30 @@ fun SaoLourencoRunApp(gerenciador: GerenciadorFluxoAcesso) {
                             text = "São Lourenço Run",
                             modifier = Modifier.semantics { heading() }
                         )
+                    },
+                    actions = {
+                        if (telaAtual == TelaAtual.AJUDA) {
+                            TextButton(
+                                onClick = { telaAtual = telaAnteriorAjuda },
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Fechar ajuda e voltar para a tela anterior"
+                                }
+                            ) {
+                                Text("Voltar")
+                            }
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    telaAnteriorAjuda = telaAtual
+                                    telaAtual = TelaAtual.AJUDA
+                                },
+                                modifier = Modifier.semantics {
+                                    contentDescription = "Abrir seção Ajuda com vídeo tutorial e guia de uso"
+                                }
+                            ) {
+                                Text("Ajuda")
+                            }
+                        }
                     }
                 )
             }
@@ -150,22 +186,28 @@ fun SaoLourencoRunApp(gerenciador: GerenciadorFluxoAcesso) {
                         }
                     )
 
-                    TelaAtual.CADASTRO_ASSOCIADO -> {
+                    TelaAtual.CADASTRO_ASSOCIADO, TelaAtual.CADASTRO_DIRETOR -> {
                         val sessao = sessaoAtiva
+                        val perfilDestino = if (telaAtual == TelaAtual.CADASTRO_DIRETOR) {
+                            PerfilUsuario.DIRETOR
+                        } else {
+                            PerfilUsuario.ASSOCIADO
+                        }
                         if (sessao == null || sessao.perfilSelecionado != PerfilUsuario.DIRETOR) {
-                            mensagemStatus = "Apenas o perfil Diretor pode cadastrar novos associados."
+                            mensagemStatus = "Apenas o perfil Diretor pode cadastrar novos usuários."
                             statusEhErro = true
                             telaAtual = TelaAtual.ESCOLHA_PERFIL
                         } else {
-                            TelaCadastroAssociado(
+                            TelaCadastroUsuarioPeloDiretor(
+                                perfilDestino = perfilDestino,
                                 onVoltar = {
                                     mensagemStatus = ""
                                     statusEhErro = false
                                     telaAtual = TelaAtual.PAINEL_DIRETOR
                                 },
                                 onCadastrar = { nome, usuario, email, telefone, senha, nivel ->
-                                    when (
-                                        val resultado = gerenciador.cadastrarAssociado(
+                                    val resultado = if (perfilDestino == PerfilUsuario.DIRETOR) {
+                                        gerenciador.cadastrarDiretor(
                                             nomeCompleto = nome,
                                             nomeUsuario = usuario,
                                             email = email,
@@ -173,7 +215,17 @@ fun SaoLourencoRunApp(gerenciador: GerenciadorFluxoAcesso) {
                                             senha = senha,
                                             nivelCorrida = nivel
                                         )
-                                    ) {
+                                    } else {
+                                        gerenciador.cadastrarAssociado(
+                                            nomeCompleto = nome,
+                                            nomeUsuario = usuario,
+                                            email = email,
+                                            telefone = telefone,
+                                            senha = senha,
+                                            nivelCorrida = nivel
+                                        )
+                                    }
+                                    when (resultado) {
                                         is ResultadoOperacao.Sucesso -> {
                                             mensagemStatus = resultado.mensagemAcessivel
                                             statusEhErro = false
@@ -201,6 +253,18 @@ fun SaoLourencoRunApp(gerenciador: GerenciadorFluxoAcesso) {
                                     mensagemStatus = ""
                                     statusEhErro = false
                                     telaAtual = TelaAtual.CADASTRO_ASSOCIADO
+                                },
+                                onAbrirCadastroDiretor = {
+                                    mensagemStatus = ""
+                                    statusEhErro = false
+                                    telaAtual = TelaAtual.CADASTRO_DIRETOR
+                                },
+                                onPropriaContaRemovida = { msg ->
+                                    mensagemStatus = msg
+                                    statusEhErro = false
+                                    sessaoAtiva = null
+                                    perfilEscolhido = null
+                                    telaAtual = TelaAtual.ESCOLHA_PERFIL
                                 },
                                 onFeedback = { msg, erro ->
                                     mensagemStatus = msg
@@ -235,6 +299,10 @@ fun SaoLourencoRunApp(gerenciador: GerenciadorFluxoAcesso) {
                             )
                         }
                     }
+
+                    TelaAtual.AJUDA -> TelaAjuda(
+                        onVoltar = { telaAtual = telaAnteriorAjuda }
+                    )
                 }
             }
         }
@@ -436,7 +504,8 @@ private fun TelaLogin(
 }
 
 @Composable
-private fun TelaCadastroAssociado(
+private fun TelaCadastroUsuarioPeloDiretor(
+    perfilDestino: PerfilUsuario,
     onVoltar: () -> Unit,
     onCadastrar: (
         nome: String,
@@ -455,12 +524,12 @@ private fun TelaCadastroAssociado(
     var nivel by remember { mutableStateOf(NivelCorrida.INICIANTE) }
 
     Text(
-        text = "Cadastro de Novo Associado pelo Diretor",
+        text = "Cadastro de Novo ${perfilDestino.rotulo} pelo Diretor",
         style = MaterialTheme.typography.headlineSmall,
         modifier = Modifier.semantics { heading() }
     )
     Text(
-        text = "Preencha os dados do corredor. Após o cadastro, o associado poderá entrar usando nome de usuário, e-mail ou telefone.",
+        text = "Preencha os dados. Após o cadastro, o ${perfilDestino.rotulo.lowercase()} poderá entrar usando nome de usuário, e-mail ou telefone.",
         style = MaterialTheme.typography.bodyLarge
     )
 
@@ -558,7 +627,7 @@ private fun TelaCadastroAssociado(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
     ) {
-        Text("Concluir cadastro de associado")
+        Text("Concluir cadastro de ${perfilDestino.rotulo.lowercase()}")
     }
 
     OutlinedButton(
@@ -576,6 +645,8 @@ private fun TelaPainelDiretor(
     sessao: SessaoAutenticada,
     gerenciador: GerenciadorFluxoAcesso,
     onAbrirCadastroAssociado: () -> Unit,
+    onAbrirCadastroDiretor: () -> Unit,
+    onPropriaContaRemovida: (String) -> Unit,
     onFeedback: (String, Boolean) -> Unit,
     onSair: () -> Unit
 ) {
@@ -583,43 +654,70 @@ private fun TelaPainelDiretor(
     var categoria by remember { mutableStateOf("Treino") }
     var mensagem by remember { mutableStateOf("") }
     var comunicados by remember { mutableStateOf(gerenciador.listarComunicados()) }
-    var associadoParaRemover by remember { mutableStateOf<Usuario?>(null) }
+    var usuarioParaRemover by remember { mutableStateOf<Usuario?>(null) }
 
     fun carregarAssociados(): List<Usuario> = when (val res = gerenciador.listarAssociados()) {
         is ResultadoOperacao.Sucesso -> res.dados
         is ResultadoOperacao.Erro -> emptyList()
     }
 
-    var associados by remember { mutableStateOf(carregarAssociados()) }
+    fun carregarDiretores(): List<Usuario> = when (val res = gerenciador.listarDiretores()) {
+        is ResultadoOperacao.Sucesso -> res.dados
+        is ResultadoOperacao.Erro -> emptyList()
+    }
 
-    associadoParaRemover?.let { alvo ->
+    var associados by remember { mutableStateOf(carregarAssociados()) }
+    var diretores by remember { mutableStateOf(carregarDiretores()) }
+
+    usuarioParaRemover?.let { alvo ->
+        val removendoPropriaConta = alvo.id == sessao.usuario.id
+        val tituloDialogo = when {
+            removendoPropriaConta -> "Sair da diretoria e remover minha conta"
+            alvo.perfil == PerfilUsuario.DIRETOR -> "Confirmar remoção de diretor"
+            else -> "Confirmar remoção de associado"
+        }
+        val textoDialogo = when {
+            removendoPropriaConta ->
+                "Deseja realmente remover sua própria conta de diretor (${alvo.nomeUsuario})? " +
+                    "Todos os comunicados e cadastros feitos por você antes de sair serão mantidos."
+            alvo.perfil == PerfilUsuario.DIRETOR ->
+                "Deseja realmente remover o diretor ${alvo.nomeCompleto} (${alvo.nomeUsuario})? " +
+                    "Tudo o que ele fez antes de sair será mantido."
+            else ->
+                "Deseja realmente remover ${alvo.nomeCompleto} (usuário ${alvo.nomeUsuario})? " +
+                    "Esta ação revoga o acesso deste associado ao aplicativo."
+        }
+
         AlertDialog(
-            onDismissRequest = { associadoParaRemover = null },
-            title = { Text("Confirmar remoção de associado") },
-            text = {
-                Text(
-                    "Deseja realmente remover ${alvo.nomeCompleto} (usuário ${alvo.nomeUsuario})? " +
-                        "Esta ação revoga o acesso deste associado ao aplicativo."
-                )
-            },
+            onDismissRequest = { usuarioParaRemover = null },
+            title = { Text(tituloDialogo) },
+            text = { Text(textoDialogo) },
             confirmButton = {
                 Button(
                     onClick = {
                         when (val res = gerenciador.removerUsuario(alvo.id)) {
                             is ResultadoOperacao.Sucesso -> {
-                                associados = carregarAssociados()
-                                onFeedback(res.mensagemAcessivel, false)
+                                usuarioParaRemover = null
+                                if (removendoPropriaConta) {
+                                    onPropriaContaRemovida(res.mensagemAcessivel)
+                                } else {
+                                    associados = carregarAssociados()
+                                    diretores = carregarDiretores()
+                                    onFeedback(res.mensagemAcessivel, false)
+                                }
                             }
-                            is ResultadoOperacao.Erro -> onFeedback(res.mensagemAcessivel, true)
+                            is ResultadoOperacao.Erro -> {
+                                usuarioParaRemover = null
+                                onFeedback(res.mensagemAcessivel, true)
+                            }
                         }
-                        associadoParaRemover = null
                     }
                 ) {
                     Text("Confirmar remoção")
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { associadoParaRemover = null }) {
+                OutlinedButton(onClick = { usuarioParaRemover = null }) {
                     Text("Cancelar")
                 }
             }
@@ -636,7 +734,7 @@ private fun TelaPainelDiretor(
         style = MaterialTheme.typography.bodyLarge
     )
     Text(
-        text = "Associados cadastrados: ${associados.size}. Comunicados publicados: ${comunicados.size}.",
+        text = "Diretores ativos: ${diretores.size}. Associados cadastrados: ${associados.size}. Comunicados publicados: ${comunicados.size}.",
         style = MaterialTheme.typography.bodyMedium
     )
 
@@ -647,6 +745,15 @@ private fun TelaPainelDiretor(
             .heightIn(min = 56.dp)
     ) {
         Text("Cadastrar novo associado")
+    }
+
+    OutlinedButton(
+        onClick = onAbrirCadastroDiretor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+    ) {
+        Text("Cadastrar novo diretor")
     }
 
     HorizontalDivider()
@@ -722,13 +829,56 @@ private fun TelaPainelDiretor(
                     Text("Telefone: ${associado.telefoneNormalizado}")
                     Text("Nível: ${associado.nivelCorrida.rotulo}")
                     OutlinedButton(
-                        onClick = { associadoParaRemover = associado },
+                        onClick = { usuarioParaRemover = associado },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
                     ) {
                         Text("Remover associado ${associado.nomeCompleto}")
                     }
+                }
+            }
+        }
+    }
+
+    HorizontalDivider()
+
+    Text(
+        text = "Diretores ativos",
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.semantics { heading() }
+    )
+    Text(
+        text = "Caso saia da diretoria, você pode remover sua própria conta ou outro diretor pode removê-la. Tudo o que foi feito antes da saída é mantido.",
+        style = MaterialTheme.typography.bodyMedium
+    )
+    diretores.forEach { diretor ->
+        val ehProprio = diretor.id == sessao.usuario.id
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = if (ehProprio) "${diretor.nomeCompleto} (Sua conta)" else diretor.nomeCompleto,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text("Usuário: ${diretor.nomeUsuario}")
+                Text("E-mail: ${diretor.email}")
+                Text("Telefone: ${diretor.telefoneNormalizado}")
+                OutlinedButton(
+                    onClick = { usuarioParaRemover = diretor },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    Text(
+                        if (ehProprio) {
+                            "Sair da diretoria e remover minha conta"
+                        } else {
+                            "Remover diretor ${diretor.nomeCompleto}"
+                        }
+                    )
                 }
             }
         }
@@ -817,5 +967,159 @@ private fun ListaComunicadosAcessivel(comunicados: List<Comunicado>) {
                 Text(comunicado.mensagem, style = MaterialTheme.typography.bodyLarge)
             }
         }
+    }
+}
+
+@Composable
+private fun TelaAjuda(onVoltar: () -> Unit) {
+    val context = LocalContext.current
+    var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
+    var statusReproducao by remember {
+        mutableStateOf("Vídeo tutorial pronto. Acione Reproduzir vídeo tutorial para ouvir e assistir.")
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            videoViewRef?.stopPlayback()
+        }
+    }
+
+    Text(
+        text = GuiaAjuda.TITULO_SECAO,
+        style = MaterialTheme.typography.headlineSmall,
+        modifier = Modifier.semantics { heading() }
+    )
+    Text(
+        text = "Assista e ouça o vídeo tutorial narrado em português abaixo, ou leia a transcrição completa passo a passo logo em seguida.",
+        style = MaterialTheme.typography.bodyLarge
+    )
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Vídeo tutorial narrado",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() }
+            )
+
+            AndroidView(
+                factory = { ctx ->
+                    VideoView(ctx).apply {
+                        val uri = Uri.parse("android.resource://${ctx.packageName}/${R.raw.tutorial_sao_lourenco_run}")
+                        setVideoURI(uri)
+                        val controlador = MediaController(ctx)
+                        controlador.setAnchorView(this)
+                        setMediaController(controlador)
+                        contentDescription = "Player de vídeo tutorial narrado do São Lourenço Run"
+                        setOnPreparedListener { mp ->
+                            mp.isLooping = false
+                        }
+                        setOnCompletionListener {
+                            statusReproducao = "Vídeo tutorial concluído. Você pode reiniciar ou ler a transcrição abaixo."
+                        }
+                        videoViewRef = this
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+            )
+
+            Text(
+                text = statusReproducao,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+
+            Button(
+                onClick = {
+                    videoViewRef?.let { vv ->
+                        vv.start()
+                        statusReproducao = "Reproduzindo vídeo tutorial narrado em português."
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+            ) {
+                Text("Reproduzir vídeo tutorial")
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        videoViewRef?.let { vv ->
+                            if (vv.isPlaying) {
+                                vv.pause()
+                                statusReproducao = "Vídeo tutorial pausado."
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                ) {
+                    Text("Pausar")
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        videoViewRef?.let { vv ->
+                            vv.seekTo(0)
+                            vv.start()
+                            statusReproducao = "Vídeo tutorial reiniciado do começo."
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                ) {
+                    Text("Reiniciar")
+                }
+            }
+        }
+    }
+
+    HorizontalDivider()
+
+    Text(
+        text = "Transcrição completa do tutorial em texto",
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.semantics { heading() }
+    )
+
+    GuiaAjuda.topicos.forEach { topico ->
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "${topico.numero}. ${topico.titulo}",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    text = topico.descricao,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    OutlinedButton(
+        onClick = onVoltar,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+    ) {
+        Text("Voltar para a tela anterior")
     }
 }

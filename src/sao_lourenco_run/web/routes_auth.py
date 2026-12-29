@@ -90,6 +90,75 @@ def me():
     return jsonify({"user": g.current_user.to_public_dict()}), 200
 
 
+@auth_bp.delete("/me")
+@require_authenticated_user
+def remove_own_director_account():
+    """Permite ao Diretor remover a própria conta ao sair da diretoria, preservando todo o histórico."""
+    auth_service = current_app.config["SLR_AUTH_SERVICE"]
+    try:
+        removed = auth_service.remove_user_by_director(
+            actor_role=g.current_user.role,
+            target_user_id=g.current_user.id,
+        )
+    except DirectorOnlyError as exc:
+        return jsonify({"error": str(exc)}), 403
+    except UserNotFoundError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except AuthValidationError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    return (
+        jsonify(
+            {
+                "removed_user": removed,
+                "history_preserved": True,
+                "message": (
+                    "Sua conta de diretor foi removida com sucesso. "
+                    "Tudo o que você publicou e cadastrou antes de sair foi mantido."
+                ),
+            }
+        ),
+        200,
+    )
+
+
+@auth_bp.post("/directors")
+@require_board_key
+def register_director():
+    """Cadastra um novo diretor (ação exclusiva do perfil Diretor)."""
+    payload = request.get_json(silent=True) or {}
+    auth_service = current_app.config["SLR_AUTH_SERVICE"]
+    try:
+        user = auth_service.register_director_by_director(
+            actor_role="diretor",
+            name=str(payload.get("name", "")),
+            username=str(payload.get("username", "")),
+            email=str(payload.get("email", "")),
+            phone=str(payload.get("phone", "")),
+            password=str(payload.get("password", "")),
+            pace_level=str(payload.get("pace_level", "intermediario")),
+        )
+    except DirectorOnlyError as exc:
+        return jsonify({"error": str(exc)}), 403
+    except AuthValidationError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except DuplicateAccountError as exc:
+        return jsonify({"error": str(exc)}), 409
+
+    return jsonify({"user": user}), 201
+
+
+@auth_bp.get("/directors")
+@require_board_key
+def list_directors():
+    """Lista os diretores ativos (ação exclusiva do perfil Diretor)."""
+    auth_service = current_app.config["SLR_AUTH_SERVICE"]
+    return (
+        jsonify({"directors": auth_service.list_directors_by_director(actor_role="diretor")}),
+        200,
+    )
+
+
 @auth_bp.post("/logout")
 @require_authenticated_user
 def logout():
@@ -102,7 +171,7 @@ def logout():
 @auth_bp.delete("/users/<int:user_id>")
 @require_board_key
 def remove_user(user_id: int):
-    """Remove um usuário associado (ação exclusiva do perfil Diretor)."""
+    """Remove um associado ou um diretor (ação exclusiva do perfil Diretor, preservando histórico)."""
     auth_service = current_app.config["SLR_AUTH_SERVICE"]
     member_service = current_app.config["SLR_MEMBER_SERVICE"]
     try:
@@ -117,5 +186,6 @@ def remove_user(user_id: int):
     except AuthValidationError as exc:
         return jsonify({"error": str(exc)}), 400
 
-    member_service.remove_member_by_email(str(removed["email"]))
-    return jsonify({"removed_user": removed}), 200
+    if removed["role"] == "associado":
+        member_service.remove_member_by_email(str(removed["email"]))
+    return jsonify({"removed_user": removed, "history_preserved": True}), 200

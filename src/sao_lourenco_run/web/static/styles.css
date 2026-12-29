@@ -282,3 +282,26 @@ main:focus {
   color: var(--muted);
   font-size: 0.95rem;
 }
+
+.tutorial-video {
+  width: 100%;
+  max-width: 760px;
+  border-radius: 8px;
+  border: 2px solid var(--border);
+  background-color: #0f172a;
+  display: block;
+  margin-top: 1rem;
+}
+
+.transcript-box {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: #fbfdfc;
+}
+
+.transcript-box summary {
+  cursor: pointer;
+  font-weight: 700;
+}

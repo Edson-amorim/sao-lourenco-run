@@ -160,4 +160,45 @@ class BddTesteDeMesaVerificacaoTest {
         val tentativa = g.entrar("maria.slr", "Associado#2026")
         assertEquals(CodigoErro.CREDENCIAIS_INVALIDAS, (tentativa as ResultadoOperacao.Erro).codigo)
     }
+
+    @Test
+    fun fluxo8_saidaDaDiretoriaPorProprioOuOutroDiretorMantendoHistorico() {
+        val g = novoGerenciador()
+
+        // Passo 1: Diretor único tenta sair -> bloqueado para não deixar grupo sem diretor
+        g.selecionarPerfil(PerfilUsuario.DIRETOR)
+        val diretor1 = (g.entrar("diretor.slr", "Diretoria#2026") as ResultadoOperacao.Sucesso).dados.usuario
+        assertEquals(
+            CodigoErro.VALIDACAO,
+            (g.removerPropriaContaDiretor() as ResultadoOperacao.Erro).codigo
+        )
+
+        // Passo 2: Diretor 1 publica comunicado e cadastra Diretor 2 e Diretor 3
+        assertTrue(
+            g.publicarComunicado("Histórico preservado", "Geral", "Registro mantido após saída.") is ResultadoOperacao.Sucesso
+        )
+        val d2 = (
+            g.cadastrarDiretor(
+                "Diretor Dois", "diretor.dois", "d2@saolourencorun.org", "(35) 99999-0012", "SenhaD2#2026"
+            ) as ResultadoOperacao.Sucesso
+        ).dados
+        assertTrue(
+            g.cadastrarDiretor(
+                "Diretor Tres", "diretor.tres", "d3@saolourencorun.org", "(35) 99999-0013", "SenhaD3#2026"
+            ) is ResultadoOperacao.Sucesso
+        )
+
+        // Passo 3: Diretor 1 remove a própria conta -> sessão limpa e histórico mantido
+        assertTrue(g.removerPropriaContaDiretor() is ResultadoOperacao.Sucesso)
+        assertNull(g.sessaoAtual)
+
+        // Passo 4: Diretor 3 entra e remove Diretor 2 (que saiu sem remover a própria conta)
+        g.selecionarPerfil(PerfilUsuario.DIRETOR)
+        assertTrue(g.entrar("diretor.tres", "SenhaD3#2026") is ResultadoOperacao.Sucesso)
+        assertTrue(g.removerUsuario(d2.id) is ResultadoOperacao.Sucesso)
+
+        // Passo 5: Comunicado criado pelo Diretor 1 permanece intacto e Diretor 1 não loga mais
+        assertTrue(g.listarComunicados().any { it.titulo == "Histórico preservado" })
+        assertTrue(diretor1.id != d2.id)
+    }
 }

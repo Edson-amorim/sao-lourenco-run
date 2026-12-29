@@ -217,6 +217,41 @@ class AuthService:
         )
         return account.to_public_dict()
 
+    def register_director_by_director(
+        self,
+        *,
+        actor_role: str,
+        name: str,
+        username: str,
+        email: str,
+        phone: str = "",
+        password: str,
+        pace_level: str = "intermediario",
+    ) -> dict[str, object]:
+        """Cadastra um novo diretor exigindo que o solicitante tenha perfil Diretor."""
+        if (actor_role or "").strip().lower() != "diretor":
+            raise DirectorOnlyError(
+                "Apenas o perfil Diretor pode cadastrar novos diretores."
+            )
+        account = self._create_validated_user(
+            role="diretor",
+            name=name,
+            username=username,
+            email=email,
+            phone=phone,
+            password=password,
+            pace_level=pace_level,
+        )
+        return account.to_public_dict()
+
+    def list_directors_by_director(self, *, actor_role: str) -> list[dict[str, object]]:
+        """Lista os diretores ativos (ação exclusiva do perfil Diretor)."""
+        if (actor_role or "").strip().lower() != "diretor":
+            raise DirectorOnlyError(
+                "Apenas o perfil Diretor pode consultar a lista de diretores."
+            )
+        return [u.to_public_dict() for u in self.repository.list_by_role("diretor")]
+
     def register_user(
         self,
         *,
@@ -301,7 +336,11 @@ class AuthService:
         actor_role: str,
         target_user_id: int,
     ) -> dict[str, object]:
-        """Remove uma conta de associado exigindo perfil Diretor e protegendo contas de Diretor."""
+        """
+        Remove uma conta de associado ou de diretor (própria conta ao sair da diretoria
+        ou removida por outro diretor), exigindo perfil Diretor, garantindo pelo menos
+        um diretor ativo e preservando todo o histórico criado antes da saída.
+        """
         if (actor_role or "").strip().lower() != "diretor":
             raise DirectorOnlyError(
                 "Apenas o perfil Diretor pode remover usuários."
@@ -311,9 +350,10 @@ class AuthService:
         if target is None:
             raise UserNotFoundError("Usuário não encontrado para remoção.")
 
-        if target.role == "diretor":
+        if target.role == "diretor" and self.repository.count_by_role("diretor") <= 1:
             raise AuthValidationError(
-                "Não é permitido remover uma conta do perfil Diretor."
+                "Não é possível remover o único diretor ativo. "
+                "Cadastre outro diretor antes de sair da diretoria."
             )
 
         self.repository.delete_user(target.id)

@@ -445,10 +445,183 @@ class TestBddApiPermissoesEAcessibilidade:
         )
         assert tentativa_login.status_code == 401
 
-        # E o Diretor não pode remover a própria conta de Diretor
+        # E o único Diretor ativo não pode remover a própria conta antes de cadastrar outro diretor
         diretor_id = client.get("/api/auth/me", headers=director_headers).get_json()["user"]["id"]
         resp_self = client.delete(f"/api/auth/users/{diretor_id}", headers=director_headers)
         assert resp_self.status_code == 400
+
+    def test_dado_dois_diretores_quando_diretor_sai_e_remove_propria_conta_entao_mantem_tudo_que_ele_fez(
+        self, client
+    ):
+        # Dado que o Diretor 1 entra, publica um comunicado, cadastra um associado e cadastra o Diretor 2
+        d1_headers = _login_diretor(client)
+
+        resp_pub = client.post(
+            "/api/announcements",
+            headers=d1_headers,
+            json={
+                "title": "Calendário oficial do trimestre",
+                "body": "Todos os treinos mantidos aos domingos às 7h.",
+                "author": "Coordenação São Lourenço Run",
+                "category": "aviso",
+            },
+        )
+        assert resp_pub.status_code == 201
+
+        resp_assoc = client.post(
+            "/api/auth/register",
+            headers=d1_headers,
+            json={
+                "name": "Patrícia Mendes",
+                "username": "patricia.run",
+                "email": "patricia@exemplo.com",
+                "phone": "(35) 99222-3344",
+                "password": "SenhaPatricia#1",
+            },
+        )
+        assert resp_assoc.status_code == 201
+
+        resp_d2 = client.post(
+            "/api/auth/directors",
+            headers=d1_headers,
+            json={
+                "name": "Roberto Silva Diretor",
+                "username": "roberto.dir",
+                "email": "roberto@saolourencorun.org",
+                "phone": "(35) 99999-0010",
+                "password": "SenhaDiretor2#2026",
+            },
+        )
+        assert resp_d2.status_code == 201
+
+        # Quando o Diretor 1 sai da diretoria e remove a própria conta
+        resp_self_remove = client.delete("/api/auth/me", headers=d1_headers)
+        assert resp_self_remove.status_code == 200
+
+        # Então o Diretor 1 perde a sessão e não consegue mais entrar
+        assert client.get("/api/auth/me", headers=d1_headers).status_code == 401
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={
+                    "profile": "diretor",
+                    "identifier": "diretor.slr",
+                    "password": "SenhaDiretor#2026",
+                },
+            ).status_code
+            == 401
+        )
+
+        # Mas o Diretor 2 entra normalmente e tudo que o Diretor 1 fez antes de sair continua mantido
+        d2_login = client.post(
+            "/api/auth/login",
+            json={
+                "profile": "diretor",
+                "identifier": "roberto.dir",
+                "password": "SenhaDiretor2#2026",
+            },
+        )
+        assert d2_login.status_code == 200
+        d2_headers = {"Authorization": f"Bearer {d2_login.get_json()['token']}"}
+
+        mural = client.get("/api/announcements").get_json()["announcements"]
+        assert any(c["title"] == "Calendário oficial do trimestre" for c in mural)
+
+        membros = client.get("/api/members", headers=d2_headers).get_json()["members"]
+        assert any(m["email"] == "patricia@exemplo.com" for m in membros)
+
+        # E a associada Patrícia cadastrada pelo ex-diretor continua entrando normalmente
+        login_patricia = client.post(
+            "/api/auth/login",
+            json={
+                "profile": "associado",
+                "identifier": "patricia.run",
+                "password": "SenhaPatricia#1",
+            },
+        )
+        assert login_patricia.status_code == 200
+
+    def test_dado_ex_diretor_que_nao_removeu_conta_quando_outro_diretor_remove_entao_exclui_e_preserva_historico(
+        self, client
+    ):
+        # Dado que o Diretor 1 cadastra o Diretor 2, publica comunicado e não remove a própria conta ao sair
+        d1_headers = _login_diretor(client)
+        d1_id = client.get("/api/auth/me", headers=d1_headers).get_json()["user"]["id"]
+
+        client.post(
+            "/api/announcements",
+            headers=d1_headers,
+            json={
+                "title": "Regulamento do grupo",
+                "body": "Respeito ao ritmo de cada corredor em todos os treinos.",
+                "author": "Diretor Anterior",
+                "category": "geral",
+            },
+        )
+        resp_d2 = client.post(
+            "/api/auth/directors",
+            headers=d1_headers,
+            json={
+                "name": "Clara Diretora",
+                "username": "clara.dir",
+                "email": "clara@saolourencorun.org",
+                "phone": "(35) 99999-0020",
+                "password": "SenhaClara#2026",
+            },
+        )
+        assert resp_d2.status_code == 201
+
+        # Quando a Diretora Clara entra e remove a conta do ex-diretor
+        d2_login = client.post(
+            "/api/auth/login",
+            json={
+                "profile": "diretor",
+                "identifier": "clara.dir",
+                "password": "SenhaClara#2026",
+            },
+        )
+        d2_headers = {"Authorization": f"Bearer {d2_login.get_json()['token']}"}
+
+        resp_remove_d1 = client.delete(f"/api/auth/users/{d1_id}", headers=d2_headers)
+        assert resp_remove_d1.status_code == 200
+        assert resp_remove_d1.get_json()["removed_user"]["username"] == "diretor.slr"
+
+        # Então o ex-diretor perde o acesso imediatamente, mas seu comunicado continua preservado
+        assert client.get("/api/auth/me", headers=d1_headers).status_code == 401
+        mural = client.get("/api/announcements").get_json()["announcements"]
+        assert any(c["title"] == "Regulamento do grupo" for c in mural)
+
+    def test_dado_associado_autenticado_quando_tenta_remover_propria_conta_via_me_entao_recebe_403(
+        self, client
+    ):
+        # Dado um associado cadastrado pelo Diretor
+        d1_headers = _login_diretor(client)
+        client.post(
+            "/api/auth/register",
+            headers=d1_headers,
+            json={
+                "name": "Diego Souza",
+                "username": "diego.run",
+                "email": "diego@exemplo.com",
+                "phone": "(35) 99111-4455",
+                "password": "SenhaDiego#1",
+            },
+        )
+        login_assoc = client.post(
+            "/api/auth/login",
+            json={
+                "profile": "associado",
+                "identifier": "diego.run",
+                "password": "SenhaDiego#1",
+            },
+        )
+        assoc_headers = {"Authorization": f"Bearer {login_assoc.get_json()['token']}"}
+
+        # Quando tenta remover a própria conta via DELETE /api/auth/me
+        resp = client.delete("/api/auth/me", headers=assoc_headers)
+
+        # Então é bloqueado com 403 porque somente Diretor remove contas
+        assert resp.status_code == 403
 
     def test_dado_pagina_web_quando_carregada_entao_exibe_escolha_nativa_de_perfil_antes_do_login(
         self, client
@@ -477,3 +650,33 @@ class TestBddApiPermissoesEAcessibilidade:
         assert soup.find("input", id="login-senha") is not None
         assert soup.find("label", attrs={"for": "login-identificador"}) is not None
         assert soup.find("label", attrs={"for": "login-senha"}) is not None
+
+    def test_dado_secao_ajuda_quando_carregada_entao_oferece_video_tutorial_legendas_e_transcricao(
+        self, client
+    ):
+        # Dado o carregamento da página principal
+        response = client.get("/")
+        assert response.status_code == 200
+        soup = BeautifulSoup(response.data.decode("utf-8"), "html.parser")
+
+        # Então existe a seção Ajuda com player nativo HTML5 <video controls>, legendas VTT e transcrição
+        secao_ajuda = soup.find("section", id="secao-ajuda")
+        assert secao_ajuda is not None
+        video = secao_ajuda.find("video", id="video-tutorial")
+        assert video is not None
+        assert video.has_attr("controls")
+        source = video.find("source")
+        assert source is not None
+        assert "tutorial_sao_lourenco_run.mp4" in source.get("src", "")
+        track = video.find("track", attrs={"kind": "captions", "srclang": "pt-BR"})
+        assert track is not None
+        assert secao_ajuda.find("details", id="transcricao-tutorial") is not None
+
+        # E o arquivo de vídeo e as legendas são servidos com sucesso (HTTP 200)
+        resp_video = client.get("/static/tutorial_sao_lourenco_run.mp4")
+        assert resp_video.status_code == 200
+        assert len(resp_video.data) > 10_000
+
+        resp_vtt = client.get("/static/tutorial_sao_lourenco_run.vtt")
+        assert resp_vtt.status_code == 200
+        assert "WEBVTT" in resp_vtt.get_data(as_text=True)
