@@ -33,6 +33,11 @@ class AppConfig:
     smtp_password: str = ""
     smtp_use_tls: bool = True
     smtp_use_ssl: bool = False
+    director_name: str = "Diretoria São Lourenço Run"
+    director_username: str = "diretor.slr"
+    director_email: str = "diretor@saolourencorun.org"
+    director_phone: str = "(35) 99999-0001"
+    director_password: str = "Diretoria#2026"
 
     @classmethod
     def from_env(cls, load_dotenv_file: bool = True) -> "AppConfig":
@@ -56,4 +61,9 @@ class AppConfig:
             smtp_password=os.getenv("SLR_SMTP_PASSWORD", ""),
             smtp_use_tls=_parse_bool(os.getenv("SLR_SMTP_USE_TLS"), default=True),
             smtp_use_ssl=_parse_bool(os.getenv("SLR_SMTP_USE_SSL"), default=False),
+            director_name=os.getenv("SLR_DIRECTOR_NAME", "Diretoria São Lourenço Run"),
+            director_username=os.getenv("SLR_DIRECTOR_USERNAME", "diretor.slr"),
+            director_email=os.getenv("SLR_DIRECTOR_EMAIL", "diretor@saolourencorun.org"),
+            director_phone=os.getenv("SLR_DIRECTOR_PHONE", "(35) 99999-0001"),
+            director_password=os.getenv("SLR_DIRECTOR_PASSWORD", "Diretoria#2026"),
         )

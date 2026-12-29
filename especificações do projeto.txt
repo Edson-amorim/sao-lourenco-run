@@ -1,0 +1,6 @@
+O app tem que rodar no Android, um ferfil para diretor, e outro para
+associados, antes do login o usuário de escolhres o perfil depos informa o nome
+de usuário e senha deve ser permitido telefone e email. vamos grantir
+acessibilidade não inventar a roda mais programar com copatibilidade com as
+ferramentas nativas do sistema.
+    quero teste de TDD no padrão bdd, e teste de meza.

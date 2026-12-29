@@ -1,0 +1,371 @@
+"""Testes TDD no padrão BDD (Dado / Quando / Então) para seleção de perfil, login e cadastro exclusivo pelo Diretor."""
+
+from __future__ import annotations
+
+import pytest
+from bs4 import BeautifulSoup
+
+from sao_lourenco_run.auth.repository import UserRepository
+from sao_lourenco_run.auth.service import (
+    AuthService,
+    AuthValidationError,
+    DirectorOnlyError,
+    InvalidCredentialsError,
+    ProfileMismatchError,
+    ProfileRequiredError,
+    classify_identifier,
+    normalize_phone,
+)
+from sao_lourenco_run.config import AppConfig
+from sao_lourenco_run.storage.database import Database
+from sao_lourenco_run.web.app import create_app
+
+
+@pytest.fixture()
+def auth_service(tmp_path):
+    """Fornece banco SQLite isolado e AuthService com diretor padrão configurado."""
+    db = Database(tmp_path / "bdd_auth.db")
+    db.initialize()
+    repo = UserRepository(db)
+    service = AuthService(repository=repo)
+    service.ensure_default_director(
+        name="Coordenação São Lourenço Run",
+        username="diretor.slr",
+        email="diretor@saolourencorun.org",
+        phone="(35) 99999-0001",
+        password="SenhaDiretor#2026",
+    )
+    return service
+
+
+@pytest.fixture()
+def client(tmp_path):
+    """Fornece cliente HTTP Flask com banco isolado para cenários BDD de ponta a ponta."""
+    config = AppConfig(
+        db_path=tmp_path / "bdd_web.db",
+        board_access_key="chave-diretoria-teste",
+        board_email="diretoria@saolourencorun.org",
+        email_mode="sandbox",
+        director_username="diretor.slr",
+        director_email="diretor@saolourencorun.org",
+        director_phone="(35) 99999-0001",
+        director_password="SenhaDiretor#2026",
+    )
+    app = create_app(config=config)
+    app.config["TESTING"] = True
+    with app.test_client() as test_client:
+        yield test_client
+
+
+def _login_diretor(client) -> dict[str, str]:
+    resp = client.post(
+        "/api/auth/login",
+        json={
+            "profile": "diretor",
+            "identifier": "diretor@saolourencorun.org",
+            "password": "SenhaDiretor#2026",
+        },
+    )
+    assert resp.status_code == 200
+    token = resp.get_json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+class TestBddClassificacaoENormalizacaoIdentificador:
+    """Cenários BDD para reconhecimento de nome de usuário, e-mail e telefone."""
+
+    def test_dado_telefone_formatado_quando_normalizado_entao_mantem_apenas_digitos(self):
+        # Dado um telefone brasileiro com máscara e espaços
+        telefone_bruto = "(35) 99988-7766"
+
+        # Quando o sistema normaliza o telefone
+        normalizado = normalize_phone(telefone_bruto)
+
+        # Então apenas os dígitos permanecem e o identificador é classificado como telefone
+        assert normalizado == "35999887766"
+        assert classify_identifier(telefone_bruto) == "telefone"
+
+    def test_dado_email_ou_nome_usuario_quando_classificado_entao_identifica_tipo_correto(self):
+        # Dado um endereço de e-mail e um nome de usuário
+        email = "Maria.Silva@Exemplo.com"
+        usuario = "maria.silva"
+
+        # Quando o sistema classifica cada identificador
+        tipo_email = classify_identifier(email)
+        tipo_usuario = classify_identifier(usuario)
+
+        # Então cada identificador recebe a classificação esperada
+        assert tipo_email == "email"
+        assert tipo_usuario == "nome_usuario"
+
+
+class TestBddCadastroExclusivoPeloDiretor:
+    """Cenários BDD garantindo que apenas o Diretor cadastra associados."""
+
+    def test_dado_usuario_nao_diretor_quando_tenta_cadastrar_associado_entao_bloqueia(
+        self, auth_service: AuthService
+    ):
+        # Dado que quem solicita o cadastro é um associado (ou não autenticado)
+        for perfil_solicitante in ("", "associado"):
+            # Quando tenta cadastrar uma conta de associado
+            with pytest.raises(DirectorOnlyError) as exc_info:
+                auth_service.register_associate_by_director(
+                    actor_role=perfil_solicitante,
+                    name="Tentativa Autocadastro",
+                    username="auto.run",
+                    email="auto@exemplo.com",
+                    phone="(35) 98888-1111",
+                    password="SenhaForte#1",
+                )
+            # Então o sistema recusa informando que apenas o Diretor pode cadastrar
+            assert "diretor" in str(exc_info.value).lower()
+
+    def test_dado_diretor_quando_cadastra_associado_entao_associado_entra_por_usuario_email_e_telefone(
+        self, auth_service: AuthService
+    ):
+        # Dado que o Diretor cadastra um associado com usuário, e-mail, telefone e senha
+        criado = auth_service.register_associate_by_director(
+            actor_role="diretor",
+            name="Ana Beatriz Souza",
+            username="ana.corredora",
+            email="ana@exemplo.com",
+            phone="(35) 98877-6655",
+            password="Corrida#123",
+            pace_level="intermediario",
+        )
+        assert criado["role"] == "associado"
+
+        # Quando a associada escolhe o perfil Associado e entra por usuário, e-mail ou telefone
+        por_usuario = auth_service.authenticate("associado", "ana.corredora", "Corrida#123")
+        por_email = auth_service.authenticate("associado", "ana@exemplo.com", "Corrida#123")
+        por_telefone = auth_service.authenticate("associado", "35 98877-6655", "Corrida#123")
+
+        # Então todas as três formas autenticam a mesma conta
+        assert por_usuario["user"]["id"] == criado["id"]
+        assert por_email["user"]["id"] == criado["id"]
+        assert por_telefone["user"]["id"] == criado["id"]
+
+    def test_dado_cadastro_com_dados_invalidos_pelo_diretor_quando_submete_entao_rejeita(
+        self, auth_service: AuthService
+    ):
+        # Dado senha curta demais informada pelo diretor
+        with pytest.raises(AuthValidationError):
+            auth_service.register_associate_by_director(
+                actor_role="diretor",
+                name="João",
+                username="joao.slr",
+                email="joao@exemplo.com",
+                phone="35999998888",
+                password="123",
+            )
+
+
+class TestBddSelecaoPerfilELogin:
+    """Cenários BDD para escolha obrigatória de perfil antes do login."""
+
+    def test_dado_nenhum_perfil_escolhido_quando_tenta_login_entao_bloqueia_acesso(
+        self, auth_service: AuthService
+    ):
+        # Dado que o usuário ainda não escolheu o perfil (diretor ou associado)
+        perfil_selecionado = ""
+
+        # Quando tenta autenticar informando usuário e senha válidos
+        with pytest.raises(ProfileRequiredError) as exc_info:
+            auth_service.authenticate(
+                selected_profile=perfil_selecionado,
+                identifier="diretor.slr",
+                password="SenhaDiretor#2026",
+            )
+
+        # Então o sistema bloqueia e orienta escolher o perfil antes do login
+        assert "perfil" in str(exc_info.value).lower()
+
+    @pytest.mark.parametrize(
+        "identificador_login",
+        [
+            "diretor.slr",
+            "DIRETOR@saolourencorun.org",
+            "(35) 99999-0001",
+            "35999990001",
+        ],
+    )
+    def test_dado_perfil_diretor_escolhido_quando_informa_usuario_email_ou_telefone_entao_autentica(
+        self, auth_service: AuthService, identificador_login: str
+    ):
+        # Dado que o usuário escolheu o perfil Diretor antes do login
+        perfil = "diretor"
+
+        # Quando informa nome de usuário, e-mail ou telefone e a senha correta
+        resultado = auth_service.authenticate(
+            selected_profile=perfil,
+            identifier=identificador_login,
+            password="SenhaDiretor#2026",
+        )
+
+        # Então a autenticação é concluída com o perfil Diretor e sessão válida
+        assert resultado["user"]["role"] == "diretor"
+        assert resultado["user"]["username"] == "diretor.slr"
+        assert resultado["token"]
+
+    def test_dado_conta_associado_quando_escolhe_perfil_diretor_entao_recusa_por_perfil_incompativel(
+        self, auth_service: AuthService
+    ):
+        # Dado um associado cadastrado pelo Diretor
+        auth_service.register_associate_by_director(
+            actor_role="diretor",
+            name="Carlos Lima",
+            username="carlos.run",
+            email="carlos@exemplo.com",
+            phone="35991234567",
+            password="SenhaCarlos#1",
+        )
+
+        # Quando tenta entrar tendo escolhido o perfil Diretor
+        with pytest.raises(ProfileMismatchError) as exc_info:
+            auth_service.authenticate("diretor", "carlos.run", "SenhaCarlos#1")
+
+        # Então o sistema recusa informando incompatibilidade de perfil
+        assert "perfil" in str(exc_info.value).lower()
+
+    def test_dado_senha_incorreta_quando_tenta_login_entao_retorna_erro_credenciais(
+        self, auth_service: AuthService
+    ):
+        # Dado que o perfil Diretor foi escolhido
+        # Quando informa uma senha incorreta
+        with pytest.raises(InvalidCredentialsError):
+            auth_service.authenticate("diretor", "diretor.slr", "SenhaErrada999")
+
+
+class TestBddApiPermissoesEAcessibilidade:
+    """Cenários BDD ponta a ponta na API HTTP e HTML acessível."""
+
+    def test_dado_visitante_sem_autenticacao_quando_tenta_criar_conta_associado_entao_recebe_401(
+        self, client
+    ):
+        # Dado um visitante não autenticado tentando se autocadastrar
+        resp = client.post(
+            "/api/auth/register",
+            json={
+                "name": "Visitante",
+                "username": "visitante.run",
+                "email": "visitante@exemplo.com",
+                "phone": "(35) 99000-0000",
+                "password": "SenhaForte#1",
+            },
+        )
+        # Então a API recusa com 401 porque apenas o Diretor pode cadastrar
+        assert resp.status_code == 401
+
+    def test_dado_associado_cadastrado_pelo_diretor_quando_tenta_cadastrar_ou_publicar_entao_recebe_403(
+        self, client
+    ):
+        # Dado que o Diretor autentica e cadastra a associada Fernanda
+        director_headers = _login_diretor(client)
+        resp_reg = client.post(
+            "/api/auth/register",
+            headers=director_headers,
+            json={
+                "name": "Fernanda Alves",
+                "username": "fernanda.run",
+                "email": "fernanda@exemplo.com",
+                "phone": "(35) 99777-1122",
+                "password": "SenhaForte#1",
+                "pace_level": "avancado",
+            },
+        )
+        assert resp_reg.status_code == 201
+
+        # Quando Fernanda entra pelo perfil Associado usando o telefone
+        resp_login = client.post(
+            "/api/auth/login",
+            json={
+                "profile": "associado",
+                "identifier": "35997771122",
+                "password": "SenhaForte#1",
+            },
+        )
+        assert resp_login.status_code == 200
+        assoc_headers = {"Authorization": f"Bearer {resp_login.get_json()['token']}"}
+
+        # Então ela consulta seu perfil e o mural, mas recebe 403 ao tentar cadastrar outro associado ou publicar
+        assert client.get("/api/auth/me", headers=assoc_headers).status_code == 200
+        assert client.get("/api/announcements", headers=assoc_headers).status_code == 200
+
+        resp_cad_assoc = client.post(
+            "/api/auth/register",
+            headers=assoc_headers,
+            json={
+                "name": "Outro Corredor",
+                "username": "outro.run",
+                "email": "outro@exemplo.com",
+                "phone": "(35) 99666-2233",
+                "password": "SenhaForte#2",
+            },
+        )
+        assert resp_cad_assoc.status_code == 403
+
+        resp_pub = client.post(
+            "/api/announcements",
+            headers=assoc_headers,
+            json={
+                "title": "Tentativa não autorizada",
+                "body": "Associado não deve publicar comunicado oficial.",
+                "author": "Fernanda",
+            },
+        )
+        assert resp_pub.status_code == 403
+        assert client.get("/api/members", headers=assoc_headers).status_code == 403
+
+    def test_dado_diretor_autenticado_quando_publica_comunicado_e_lista_associados_entao_tem_sucesso(
+        self, client
+    ):
+        # Dado que o diretor escolheu o perfil Diretor e autenticou por e-mail
+        headers = _login_diretor(client)
+
+        # Quando publica um comunicado oficial usando o token de sessão de Diretor
+        resp_pub = client.post(
+            "/api/announcements",
+            headers=headers,
+            json={
+                "title": "Treino de sábado no Parque das Águas",
+                "body": "Concentração às 7h na entrada principal com alongamento.",
+                "author": "Coordenação",
+                "category": "treino",
+            },
+        )
+        assert resp_pub.status_code == 201
+
+        # E consulta a lista de associados
+        assert client.get("/api/members", headers=headers).status_code == 200
+
+        # E ao sair, o token é invalidado
+        assert client.post("/api/auth/logout", headers=headers).status_code == 200
+        assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+    def test_dado_pagina_web_quando_carregada_entao_exibe_escolha_nativa_de_perfil_antes_do_login(
+        self, client
+    ):
+        # Dado o carregamento da página principal
+        response = client.get("/")
+        assert response.status_code == 200
+        soup = BeautifulSoup(response.data.decode("utf-8"), "html.parser")
+
+        # Então existem controles nativos de escolha de perfil (radio dentro de fieldset/legend)
+        fieldset = soup.find("fieldset", id="grupo-perfil-acesso")
+        assert fieldset is not None
+        assert fieldset.find("legend") is not None
+
+        assert (
+            soup.find("input", {"type": "radio", "name": "profile", "value": "diretor"})
+            is not None
+        )
+        assert (
+            soup.find("input", {"type": "radio", "name": "profile", "value": "associado"})
+            is not None
+        )
+
+        # E o formulário de login possui campos com rótulo para usuário/e-mail/telefone e senha
+        assert soup.find("input", id="login-identificador") is not None
+        assert soup.find("input", id="login-senha") is not None
+        assert soup.find("label", attrs={"for": "login-identificador"}) is not None
+        assert soup.find("label", attrs={"for": "login-senha"}) is not None

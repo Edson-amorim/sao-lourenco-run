@@ -1,0 +1,98 @@
+"""Rotas HTTP de seleção de perfil, cadastro de associado, login e sessão."""
+
+from __future__ import annotations
+
+from flask import Blueprint, current_app, g, jsonify, request
+
+from sao_lourenco_run.auth.service import (
+    AuthValidationError,
+    DirectorOnlyError,
+    DuplicateAccountError,
+    InvalidCredentialsError,
+    ProfileMismatchError,
+    ProfileRequiredError,
+)
+from sao_lourenco_run.members.service import DuplicateMemberError, MemberValidationError
+from sao_lourenco_run.web.auth import require_authenticated_user, require_board_key
+
+auth_bp = Blueprint("auth", __name__, url_prefix="/api/auth")
+
+
+@auth_bp.post("/register")
+@require_board_key
+def register_associate():
+    """Cadastra um novo associado (ação exclusiva do perfil Diretor)."""
+    payload = request.get_json(silent=True) or {}
+    auth_service = current_app.config["SLR_AUTH_SERVICE"]
+    member_service = current_app.config["SLR_MEMBER_SERVICE"]
+
+    try:
+        user = auth_service.register_associate_by_director(
+            actor_role="diretor",
+            name=str(payload.get("name", "")),
+            username=str(payload.get("username", "")),
+            email=str(payload.get("email", "")),
+            phone=str(payload.get("phone", "")),
+            password=str(payload.get("password", "")),
+            pace_level=str(payload.get("pace_level", "iniciante")),
+        )
+    except DirectorOnlyError as exc:
+        return jsonify({"error": str(exc)}), 403
+    except AuthValidationError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except DuplicateAccountError as exc:
+        return jsonify({"error": str(exc)}), 409
+
+    # Sincroniza o novo associado na tabela de corredores para receber comunicados
+    try:
+        member_service.register_member(
+            name=str(user["name"]),
+            email=str(user["email"]),
+            phone=str(user["phone"]),
+            pace_level=str(user["pace_level"]),
+            accepts_emails=bool(payload.get("accepts_emails", True)),
+        )
+    except (DuplicateMemberError, MemberValidationError):
+        pass
+
+    return jsonify({"user": user}), 201
+
+
+@auth_bp.post("/login")
+def login():
+    """Autentica exigindo perfil escolhido previamente (diretor ou associado)."""
+    payload = request.get_json(silent=True) or {}
+    auth_service = current_app.config["SLR_AUTH_SERVICE"]
+
+    try:
+        result = auth_service.authenticate(
+            selected_profile=str(payload.get("profile", "")),
+            identifier=str(payload.get("identifier", "")),
+            password=str(payload.get("password", "")),
+        )
+    except ProfileRequiredError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except AuthValidationError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except ProfileMismatchError as exc:
+        return jsonify({"error": str(exc)}), 403
+    except InvalidCredentialsError as exc:
+        return jsonify({"error": str(exc)}), 401
+
+    return jsonify(result), 200
+
+
+@auth_bp.get("/me")
+@require_authenticated_user
+def me():
+    """Retorna os dados públicos do usuário autenticado na sessão atual."""
+    return jsonify({"user": g.current_user.to_public_dict()}), 200
+
+
+@auth_bp.post("/logout")
+@require_authenticated_user
+def logout():
+    """Encerra a sessão removendo o token ativo."""
+    auth_service = current_app.config["SLR_AUTH_SERVICE"]
+    auth_service.logout(g.current_token)
+    return jsonify({"message": "Sessão encerrada com sucesso."}), 200

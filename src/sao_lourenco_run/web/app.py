@@ -8,6 +8,8 @@ from flask import Flask, jsonify, render_template
 
 from sao_lourenco_run.announcements.repository import AnnouncementRepository
 from sao_lourenco_run.announcements.service import AnnouncementService
+from sao_lourenco_run.auth.repository import UserRepository
+from sao_lourenco_run.auth.service import AuthService
 from sao_lourenco_run.config import AppConfig
 from sao_lourenco_run.mailer.service import (
     EmailProvider,
@@ -18,6 +20,7 @@ from sao_lourenco_run.members.repository import MemberRepository
 from sao_lourenco_run.members.service import MemberService
 from sao_lourenco_run.storage.database import Database
 from sao_lourenco_run.web.routes_announcements import announcements_bp
+from sao_lourenco_run.web.routes_auth import auth_bp
 from sao_lourenco_run.web.routes_members import members_bp
 
 
@@ -54,13 +57,23 @@ def create_app(
         member_service=member_service,
         email_service=email_service,
     )
+    auth_service = AuthService(repository=UserRepository(database))
+    auth_service.ensure_default_director(
+        name=app_config.director_name,
+        username=app_config.director_username,
+        email=app_config.director_email,
+        phone=app_config.director_phone,
+        password=app_config.director_password,
+    )
 
     app.config["SLR_CONFIG"] = app_config
     app.config["SLR_DATABASE"] = database
     app.config["SLR_EMAIL_SERVICE"] = email_service
     app.config["SLR_MEMBER_SERVICE"] = member_service
     app.config["SLR_ANNOUNCEMENT_SERVICE"] = announcement_service
+    app.config["SLR_AUTH_SERVICE"] = auth_service
 
+    app.register_blueprint(auth_bp)
     app.register_blueprint(members_bp)
     app.register_blueprint(announcements_bp)
 

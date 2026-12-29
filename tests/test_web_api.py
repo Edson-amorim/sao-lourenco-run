@@ -35,11 +35,20 @@ def test_pagina_inicial_e_health_respondem_200(tmp_path):
 
 
 def test_fluxo_completo_cadastro_e_protecao_da_diretoria(tmp_path):
-    """Cadastra corredor, bloqueia duplicidade e protege a lista com chave da diretoria."""
+    """Diretoria cadastra corredor, bloqueia cadastro sem autenticação e bloqueia duplicidade."""
     client, provider = _make_client(tmp_path)
+    headers = {"X-Board-Key": "chave-secreta-diretoria"}
+
+    # Sem autenticação da diretoria não pode cadastrar nem listar associados
+    unauth_create = client.post(
+        "/api/members",
+        json={"name": "Sem Permissão", "email": "sem@exemplo.com"},
+    )
+    assert unauth_create.status_code == 401
 
     resp = client.post(
         "/api/members",
+        headers=headers,
         json={
             "name": "Fernanda Lima",
             "email": "fernanda@exemplo.com",
@@ -54,6 +63,7 @@ def test_fluxo_completo_cadastro_e_protecao_da_diretoria(tmp_path):
 
     dup = client.post(
         "/api/members",
+        headers=headers,
         json={"name": "Fernanda Lima", "email": "fernanda@exemplo.com"},
     )
     assert dup.status_code == 409
@@ -63,24 +73,24 @@ def test_fluxo_completo_cadastro_e_protecao_da_diretoria(tmp_path):
     # Com chave incorreta -> 401
     assert client.get("/api/members", headers={"X-Board-Key": "errada"}).status_code == 401
     # Com chave correta -> 200
-    members_resp = client.get(
-        "/api/members", headers={"X-Board-Key": "chave-secreta-diretoria"}
-    )
+    members_resp = client.get("/api/members", headers=headers)
     assert members_resp.status_code == 200
     assert len(members_resp.get_json()["members"]) == 1
 
 
 def test_diretoria_publica_dispara_comunicado_e_exporta_cadastrados_por_email(tmp_path):
-    """Diretoria autentica, envia comunicado a todos, reenvia, consulta logs e exporta lista."""
+    """Diretoria autentica, cadastra corredores, envia comunicado, reenvia, consulta logs e exporta lista."""
     client, provider = _make_client(tmp_path)
     headers = {"X-Board-Key": "chave-secreta-diretoria"}
 
     client.post(
         "/api/members",
+        headers=headers,
         json={"name": "Rafael", "email": "rafael@exemplo.com", "pace_level": "iniciante"},
     )
     client.post(
         "/api/members",
+        headers=headers,
         json={"name": "Juliana", "email": "juliana@exemplo.com", "pace_level": "avancado"},
     )
     provider.sent_messages.clear()

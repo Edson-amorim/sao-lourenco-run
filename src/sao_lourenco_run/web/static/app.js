@@ -39,6 +39,80 @@ function getBoardKey() {
   return input ? input.value.trim() : "";
 }
 
+let currentAuthToken = "";
+let currentAuthUser = null;
+
+function getDirectorAuthHeaders() {
+  if (currentAuthToken && currentAuthUser && currentAuthUser.role === "diretor") {
+    return { Authorization: `Bearer ${currentAuthToken}` };
+  }
+  const key = getBoardKey();
+  if (key) {
+    return { "X-Board-Key": key };
+  }
+  return null;
+}
+
+async function handleProfileLogin(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const selectedRadio = form.querySelector('input[name="profile"]:checked');
+  const profile = selectedRadio ? selectedRadio.value : "";
+
+  if (!profile) {
+    setFeedback(
+      "feedback-login",
+      "Antes do login, escolha o perfil Diretor ou Associado.",
+      true
+    );
+    return;
+  }
+
+  try {
+    const data = await apiRequest("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        profile,
+        identifier: form.elements.identifier.value,
+        password: form.elements.password.value,
+      }),
+    });
+    currentAuthToken = data.token;
+    currentAuthUser = data.user;
+    const roleLabel = data.user.role === "diretor" ? "Diretor" : "Associado";
+    setFeedback(
+      "feedback-login",
+      `Login realizado como ${roleLabel}: ${data.user.name} (${data.user.username}).`
+    );
+    const logoutBtn = document.getElementById("btn-sair-sessao");
+    if (logoutBtn) logoutBtn.hidden = false;
+    form.elements.password.value = "";
+    if (data.user.role === "diretor") {
+      await loadBoardDashboard(true);
+    }
+  } catch (err) {
+    setFeedback("feedback-login", err.message, true);
+  }
+}
+
+async function handleLogout() {
+  if (currentAuthToken) {
+    try {
+      await apiRequest("/api/auth/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${currentAuthToken}` },
+      });
+    } catch (_err) {
+      // Ignora falha de rede ao encerrar sessão local
+    }
+  }
+  currentAuthToken = "";
+  currentAuthUser = null;
+  const logoutBtn = document.getElementById("btn-sair-sessao");
+  if (logoutBtn) logoutBtn.hidden = true;
+  setFeedback("feedback-login", "Sessão encerrada com sucesso.");
+}
+
 async function apiRequest(url, options = {}) {
   const headers = {
     "Content-Type": "application/json",
@@ -124,11 +198,11 @@ async function loadAnnouncements() {
 }
 
 async function handleResendAnnouncement(announcementId, title) {
-  const key = getBoardKey();
-  if (!key) {
+  const headers = getDirectorAuthHeaders();
+  if (!headers) {
     setFeedback(
       "feedback-diretoria",
-      "Informe a chave de acesso da diretoria antes de reenviar um comunicado por e-mail.",
+      "Entre como Diretor ou informe a chave de acesso da diretoria antes de reenviar um comunicado.",
       true
     );
     document.getElementById("diretoria-chave").focus();
@@ -138,7 +212,7 @@ async function handleResendAnnouncement(announcementId, title) {
   try {
     const data = await apiRequest(`/api/announcements/${announcementId}/send`, {
       method: "POST",
-      headers: { "X-Board-Key": key },
+      headers,
       body: JSON.stringify({}),
     });
     const dispatch = data.dispatch || {};
@@ -154,6 +228,16 @@ async function handleResendAnnouncement(announcementId, title) {
 
 async function handleMemberRegistration(event) {
   event.preventDefault();
+  const headers = getDirectorAuthHeaders();
+  if (!headers) {
+    setFeedback(
+      "feedback-cadastro",
+      "Apenas o Diretor pode cadastrar associados. Entre no perfil Diretor antes de cadastrar.",
+      true
+    );
+    return;
+  }
+
   const form = event.currentTarget;
 
   const payload = {
@@ -167,6 +251,7 @@ async function handleMemberRegistration(event) {
   try {
     const data = await apiRequest("/api/members", {
       method: "POST",
+      headers,
       body: JSON.stringify(payload),
     });
     const member = data.member;
@@ -188,11 +273,11 @@ async function handleMemberRegistration(event) {
 
 async function handleAnnouncementSubmit(event) {
   event.preventDefault();
-  const key = getBoardKey();
-  if (!key) {
+  const headers = getDirectorAuthHeaders();
+  if (!headers) {
     setFeedback(
       "feedback-diretoria",
-      "Informe a chave de acesso da diretoria para publicar ou enviar comunicados.",
+      "Entre como Diretor ou informe a chave de acesso da diretoria para publicar ou enviar comunicados.",
       true
     );
     document.getElementById("diretoria-chave").focus();
@@ -213,7 +298,7 @@ async function handleAnnouncementSubmit(event) {
   try {
     const data = await apiRequest("/api/announcements", {
       method: "POST",
-      headers: { "X-Board-Key": key },
+      headers,
       body: JSON.stringify(payload),
     });
 
@@ -239,11 +324,11 @@ async function handleAnnouncementSubmit(event) {
 
 async function handleExportMembersEmail(event) {
   event.preventDefault();
-  const key = getBoardKey();
-  if (!key) {
+  const headers = getDirectorAuthHeaders();
+  if (!headers) {
     setFeedback(
       "feedback-diretoria",
-      "Informe a chave de acesso da diretoria para enviar a lista de cadastrados por e-mail.",
+      "Entre como Diretor ou informe a chave de acesso da diretoria para enviar a lista de cadastrados.",
       true
     );
     document.getElementById("diretoria-chave").focus();
@@ -256,7 +341,7 @@ async function handleExportMembersEmail(event) {
   try {
     const data = await apiRequest("/api/members/export-email", {
       method: "POST",
-      headers: { "X-Board-Key": key },
+      headers,
       body: JSON.stringify({ target_email: targetEmail }),
     });
     const delivery = data.delivery;
@@ -271,17 +356,15 @@ async function handleExportMembersEmail(event) {
 }
 
 async function loadBoardDashboard(silentSuccess = false) {
-  const key = getBoardKey();
-  if (!key) {
+  const headers = getDirectorAuthHeaders();
+  if (!headers) {
     setFeedback(
       "feedback-diretoria",
-      "Digite a chave de acesso da diretoria para carregar os dados.",
+      "Entre como Diretor ou digite a chave de acesso da diretoria para carregar os dados.",
       true
     );
     return;
   }
-
-  const headers = { "X-Board-Key": key };
   const membersContainer = document.getElementById("lista-membros-diretoria");
   const emailsContainer = document.getElementById("lista-historico-emails");
 
@@ -350,6 +433,14 @@ function renderEmailLogs(container, emails) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const loginForm = document.getElementById("form-login");
+  if (loginForm) {
+    loginForm.addEventListener("submit", handleProfileLogin);
+  }
+  const logoutBtn = document.getElementById("btn-sair-sessao");
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", handleLogout);
+  }
   document
     .getElementById("form-cadastro")
     .addEventListener("submit", handleMemberRegistration);

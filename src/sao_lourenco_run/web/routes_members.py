@@ -14,8 +14,9 @@ members_bp = Blueprint("members", __name__, url_prefix="/api/members")
 
 
 @members_bp.post("")
+@require_board_key
 def register_member():
-    """Cadastra um novo corredor e envia e-mail de boas-vindas e aviso à diretoria."""
+    """Cadastra um novo corredor/associado (exclusivo para a diretoria)."""
     payload = request.get_json(silent=True) or {}
     member_service = current_app.config["SLR_MEMBER_SERVICE"]
     try:

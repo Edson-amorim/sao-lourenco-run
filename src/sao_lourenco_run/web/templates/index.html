@@ -19,6 +19,7 @@
 
       <nav aria-label="Navegação principal" class="main-nav">
         <ul>
+          <li><a href="#secao-acesso">Entrar por perfil</a></li>
           <li><a href="#secao-cadastro">Cadastro de corredores</a></li>
           <li><a href="#secao-mural">Comunicados da diretoria</a></li>
           <li><a href="#secao-diretoria">Espaço da diretoria</a></li>
@@ -28,6 +29,81 @@
   </header>
 
   <main id="conteudo-principal" class="container" tabindex="-1">
+    <section id="secao-acesso" aria-labelledby="titulo-acesso" class="card">
+      <h2 id="titulo-acesso">Acesso por Perfil (Diretor ou Associado)</h2>
+      <p>
+        Antes de fazer login, escolha o seu perfil. Depois informe seu nome de usuário,
+        e-mail ou telefone e a sua senha.
+      </p>
+
+      <form id="form-login" novalidate>
+        <fieldset id="grupo-perfil-acesso" class="field">
+          <legend>Passo 1: Escolha o perfil de acesso</legend>
+          <div class="checkbox-field">
+            <input
+              id="perfil-diretor"
+              name="profile"
+              type="radio"
+              value="diretor"
+            >
+            <label for="perfil-diretor">
+              Diretor — gerenciar comunicados, e-mails e lista de associados
+            </label>
+          </div>
+          <div class="checkbox-field">
+            <input
+              id="perfil-associado"
+              name="profile"
+              type="radio"
+              value="associado"
+            >
+            <label for="perfil-associado">
+              Associado — acompanhar comunicados oficiais e seus dados no grupo
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label for="login-identificador">Nome de usuário, e-mail ou telefone (obrigatório)</label>
+          <input
+            id="login-identificador"
+            name="identifier"
+            type="text"
+            required
+            autocomplete="username"
+            placeholder="Exemplo: diretor.slr, nome@exemplo.com ou (35) 99999-0001"
+          >
+        </div>
+
+        <div class="field">
+          <label for="login-senha">Senha (obrigatório)</label>
+          <input
+            id="login-senha"
+            name="password"
+            type="password"
+            required
+            autocomplete="current-password"
+            placeholder="Digite sua senha"
+          >
+        </div>
+
+        <div class="actions-row">
+          <button type="submit" class="btn-primary">Entrar</button>
+          <button type="button" id="btn-sair-sessao" class="btn-secondary" hidden>
+            Sair da conta
+          </button>
+        </div>
+      </form>
+
+      <div
+        id="feedback-login"
+        class="feedback"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
+    </section>
+
     <section aria-labelledby="titulo-resumo" class="card summary-card">
       <h2 id="titulo-resumo">Resumo do grupo</h2>
       <ul class="summary-list">
@@ -47,10 +123,10 @@
     </section>
 
     <section id="secao-cadastro" aria-labelledby="titulo-cadastro" class="card">
-      <h2 id="titulo-cadastro">Cadastro de Corredores</h2>
+      <h2 id="titulo-cadastro">Cadastro de Associados (Exclusivo do Diretor)</h2>
       <p>
-        Preencha seus dados para participar do São Lourenço Run. Ao concluir, você receberá
-        um e-mail de confirmação e passará a receber os avisos oficiais da diretoria.
+        Somente o perfil Diretor realiza o cadastro de novos associados no São Lourenço Run.
+        Se você é associado e ainda não possui acesso, solicite seu cadastro à diretoria.
       </p>
 
       <form id="form-cadastro" novalidate>
