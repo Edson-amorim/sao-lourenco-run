@@ -128,3 +128,25 @@ Cenário BDD: Dado que o usuário escolheu Diretor, decidiu trocar para Associad
    - `sessaoAtual` permanece `nula`.
    - `resultado` = `ERRO (CREDENCIAIS_INVALIDAS)` (HTTP 401 na API Python).
    - Mensagem anunciada: "Credenciais inválidas. Confira o nome de usuário, e-mail ou telefone e a senha."
+
+## Fluxo 7: Remoção de Usuário Exclusivamente pelo Diretor
+
+Cenário BDD: Dado que apenas o perfil Diretor pode remover usuários, quando um Associado tenta remover uma conta o sistema bloqueia, e quando o Diretor remove um associado (após confirmação) o acesso daquele associado é revogado imediatamente.
+
+1. Associado autenticado tenta remover usuário:
+   - `sessaoAtual` = ativa no perfil `ASSOCIADO` (`maria.slr`).
+   - Decisão de autorização (`sessaoAtual.perfilSelecionado == DIRETOR`): falso.
+   - `resultado` = `ERRO (NAO_AUTORIZADO)` (HTTP 403 na API Python).
+   - Mensagem anunciada: "Apenas o perfil Diretor pode remover usuários."
+2. Diretor autentica e confirma remoção da associada `maria.slr`:
+   - `sessaoAtual` = ativa no perfil `DIRETOR` (`diretor.slr`).
+   - Decisão 1 (`sessaoAtual.perfilSelecionado == DIRETOR`): verdadeiro.
+   - Decisão 2 (`contaAlvo != nula && contaAlvo.perfil != DIRETOR`): verdadeiro (`ASSOCIADO != DIRETOR`).
+   - Registro removido do banco (e sessões ativas do associado encerradas).
+   - `resultado` = `SUCESSO`.
+   - Mensagem anunciada: "Associado Maria Aparecida Corredora removido com sucesso."
+3. Associada removida tenta fazer login novamente:
+   - Escolhe `perfilSelecionado` = `ASSOCIADO` e informa `maria.slr` com a senha antiga.
+   - Consulta no banco retorna `contaEncontrada` = `nula`.
+   - `sessaoAtual` permanece `nula`.
+   - `resultado` = `ERRO (CREDENCIAIS_INVALIDAS)` (HTTP 401 na API Python).

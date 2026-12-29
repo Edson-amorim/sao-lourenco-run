@@ -50,6 +50,9 @@ class RepositorioUsuariosEmMemoria(
         return salvo
     }
 
+    override fun buscarPorId(id: Long): Usuario? =
+        usuarios.firstOrNull { it.id == id }
+
     override fun buscarPorNomeUsuario(nomeUsuario: String): Usuario? =
         usuarios.firstOrNull { it.nomeUsuario.equals(nomeUsuario, ignoreCase = true) }
 
@@ -61,6 +64,9 @@ class RepositorioUsuariosEmMemoria(
 
     override fun listarPorPerfil(perfil: PerfilUsuario): List<Usuario> =
         usuarios.filter { it.perfil == perfil }
+
+    override fun removerPorId(id: Long): Boolean =
+        usuarios.removeAll { it.id == id }
 }
 
 class RepositorioComunicadosEmMemoria(

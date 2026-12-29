@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -582,11 +583,47 @@ private fun TelaPainelDiretor(
     var categoria by remember { mutableStateOf("Treino") }
     var mensagem by remember { mutableStateOf("") }
     var comunicados by remember { mutableStateOf(gerenciador.listarComunicados()) }
+    var associadoParaRemover by remember { mutableStateOf<Usuario?>(null) }
 
-    val resultadoAssociados = gerenciador.listarAssociados()
-    val associados: List<Usuario> = when (resultadoAssociados) {
-        is ResultadoOperacao.Sucesso -> resultadoAssociados.dados
+    fun carregarAssociados(): List<Usuario> = when (val res = gerenciador.listarAssociados()) {
+        is ResultadoOperacao.Sucesso -> res.dados
         is ResultadoOperacao.Erro -> emptyList()
+    }
+
+    var associados by remember { mutableStateOf(carregarAssociados()) }
+
+    associadoParaRemover?.let { alvo ->
+        AlertDialog(
+            onDismissRequest = { associadoParaRemover = null },
+            title = { Text("Confirmar remoção de associado") },
+            text = {
+                Text(
+                    "Deseja realmente remover ${alvo.nomeCompleto} (usuário ${alvo.nomeUsuario})? " +
+                        "Esta ação revoga o acesso deste associado ao aplicativo."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        when (val res = gerenciador.removerUsuario(alvo.id)) {
+                            is ResultadoOperacao.Sucesso -> {
+                                associados = carregarAssociados()
+                                onFeedback(res.mensagemAcessivel, false)
+                            }
+                            is ResultadoOperacao.Erro -> onFeedback(res.mensagemAcessivel, true)
+                        }
+                        associadoParaRemover = null
+                    }
+                ) {
+                    Text("Confirmar remoção")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { associadoParaRemover = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 
     Text(
@@ -684,6 +721,14 @@ private fun TelaPainelDiretor(
                     Text("E-mail: ${associado.email}")
                     Text("Telefone: ${associado.telefoneNormalizado}")
                     Text("Nível: ${associado.nivelCorrida.rotulo}")
+                    OutlinedButton(
+                        onClick = { associadoParaRemover = associado },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Remover associado ${associado.nomeCompleto}")
+                    }
                 }
             }
         }

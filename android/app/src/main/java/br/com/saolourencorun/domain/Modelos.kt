@@ -5,7 +5,7 @@ enum class PerfilUsuario(val codigo: String, val rotulo: String, val descricao: 
     DIRETOR(
         codigo = "diretor",
         rotulo = "Diretor",
-        descricao = "Cadastrar associados, publicar comunicados oficiais e consultar a lista do grupo."
+        descricao = "Cadastrar ou remover associados, publicar comunicados oficiais e consultar a lista do grupo."
     ),
     ASSOCIADO(
         codigo = "associado",
@@ -74,5 +74,6 @@ enum class CodigoErro {
     CREDENCIAIS_INVALIDAS,
     VALIDACAO,
     DUPLICIDADE,
-    NAO_AUTORIZADO
+    NAO_AUTORIZADO,
+    NAO_ENCONTRADO
 }

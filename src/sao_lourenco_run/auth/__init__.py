@@ -10,6 +10,7 @@ from sao_lourenco_run.auth.service import (
     InvalidCredentialsError,
     ProfileMismatchError,
     ProfileRequiredError,
+    UserNotFoundError,
     classify_identifier,
     normalize_phone,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "InvalidCredentialsError",
     "ProfileMismatchError",
     "ProfileRequiredError",
+    "UserNotFoundError",
     "classify_identifier",
     "normalize_phone",
 ]

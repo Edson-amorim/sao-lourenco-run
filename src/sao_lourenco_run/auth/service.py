@@ -38,7 +38,11 @@ class DuplicateAccountError(ValueError):
 
 
 class DirectorOnlyError(PermissionError):
-    """Erro lançado quando alguém sem perfil Diretor tenta cadastrar um associado."""
+    """Erro lançado quando alguém sem perfil Diretor tenta cadastrar ou remover usuários."""
+
+
+class UserNotFoundError(LookupError):
+    """Erro lançado quando o usuário informado para remoção não existe."""
 
 
 def normalize_phone(phone: str) -> str:
@@ -290,3 +294,27 @@ class AuthService:
     def logout(self, token: str) -> None:
         if token:
             self.repository.delete_session(token)
+
+    def remove_user_by_director(
+        self,
+        *,
+        actor_role: str,
+        target_user_id: int,
+    ) -> dict[str, object]:
+        """Remove uma conta de associado exigindo perfil Diretor e protegendo contas de Diretor."""
+        if (actor_role or "").strip().lower() != "diretor":
+            raise DirectorOnlyError(
+                "Apenas o perfil Diretor pode remover usuários."
+            )
+
+        target = self.repository.find_by_id(target_user_id)
+        if target is None:
+            raise UserNotFoundError("Usuário não encontrado para remoção.")
+
+        if target.role == "diretor":
+            raise AuthValidationError(
+                "Não é permitido remover uma conta do perfil Diretor."
+            )
+
+        self.repository.delete_user(target.id)
+        return target.to_public_dict()

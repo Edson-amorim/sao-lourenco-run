@@ -138,3 +138,11 @@ class MemberService:
             html_body=report.html_body,
             kind="relatorio_cadastrados",
         )
+
+    def remove_member(self, member_id: int) -> bool:
+        """Remove um corredor pelo ID."""
+        return self.repository.delete_by_id(member_id)
+
+    def remove_member_by_email(self, email: str) -> bool:
+        """Remove um corredor pelo e-mail."""
+        return self.repository.delete_by_email(email)

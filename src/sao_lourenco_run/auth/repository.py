@@ -109,3 +109,9 @@ class UserRepository:
     def delete_session(self, token: str) -> None:
         with self.database.connect() as conn:
             conn.execute("DELETE FROM user_sessions WHERE token = ?", (token,))
+
+    def delete_user(self, user_id: int) -> bool:
+        with self.database.connect() as conn:
+            conn.execute("DELETE FROM user_sessions WHERE user_id = ?", (user_id,))
+            cursor = conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        return cursor.rowcount > 0

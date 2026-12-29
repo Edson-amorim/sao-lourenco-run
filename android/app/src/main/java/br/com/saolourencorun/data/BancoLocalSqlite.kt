@@ -106,6 +106,9 @@ class BancoLocalSqlite(context: Context) :
         return usuario.copy(id = id)
     }
 
+    override fun buscarPorId(id: Long): Usuario? =
+        buscarUsuario("id = ?", arrayOf(id.toString()))
+
     override fun buscarPorNomeUsuario(nomeUsuario: String): Usuario? =
         buscarUsuario("nome_usuario = ?", arrayOf(nomeUsuario.lowercase()))
 
@@ -114,6 +117,9 @@ class BancoLocalSqlite(context: Context) :
 
     override fun buscarPorTelefone(telefoneNormalizado: String): Usuario? =
         buscarUsuario("telefone_normalizado = ?", arrayOf(telefoneNormalizado))
+
+    override fun removerPorId(id: Long): Boolean =
+        writableDatabase.delete("usuarios", "id = ?", arrayOf(id.toString())) > 0
 
     override fun listarPorPerfil(perfil: PerfilUsuario): List<Usuario> {
         val lista = mutableListOf<Usuario>()

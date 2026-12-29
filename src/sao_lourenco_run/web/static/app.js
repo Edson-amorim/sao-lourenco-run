@@ -405,10 +405,46 @@ function renderMembersList(container, members) {
     const pace = PACE_LABELS[member.pace_level] || member.pace_level;
     const consent = member.accepts_emails ? "Aceita e-mails" : "Não recebe comunicados";
     const phone = member.phone || "Não informado";
-    li.textContent = `${member.name} — E-mail: ${member.email} — Telefone: ${phone} — Nível: ${pace} — ${consent}`;
+
+    const info = document.createElement("span");
+    info.textContent = `${member.name} — E-mail: ${member.email} — Telefone: ${phone} — Nível: ${pace} — ${consent} `;
+    li.appendChild(info);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "btn-secondary";
+    removeBtn.textContent = `Remover associado ${member.name}`;
+    removeBtn.addEventListener("click", () => handleRemoveMember(member.id, member.name));
+    li.appendChild(removeBtn);
+
     list.appendChild(li);
   }
   container.appendChild(list);
+}
+
+async function handleRemoveMember(memberId, memberName) {
+  const headers = getDirectorAuthHeaders();
+  if (!headers) {
+    setFeedback(
+      "feedback-diretoria",
+      "Apenas o Diretor pode remover associados.",
+      true
+    );
+    return;
+  }
+  if (!window.confirm(`Confirma a remoção do associado ${memberName}?`)) {
+    return;
+  }
+  try {
+    await apiRequest(`/api/members/${memberId}`, {
+      method: "DELETE",
+      headers,
+    });
+    setFeedback("feedback-diretoria", `Associado ${memberName} removido com sucesso.`);
+    await Promise.all([loadSummary(), loadBoardDashboard(true)]);
+  } catch (err) {
+    setFeedback("feedback-diretoria", err.message, true);
+  }
 }
 
 function renderEmailLogs(container, emails) {

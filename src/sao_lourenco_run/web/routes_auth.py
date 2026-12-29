@@ -11,6 +11,7 @@ from sao_lourenco_run.auth.service import (
     InvalidCredentialsError,
     ProfileMismatchError,
     ProfileRequiredError,
+    UserNotFoundError,
 )
 from sao_lourenco_run.members.service import DuplicateMemberError, MemberValidationError
 from sao_lourenco_run.web.auth import require_authenticated_user, require_board_key
@@ -96,3 +97,25 @@ def logout():
     auth_service = current_app.config["SLR_AUTH_SERVICE"]
     auth_service.logout(g.current_token)
     return jsonify({"message": "Sessão encerrada com sucesso."}), 200
+
+
+@auth_bp.delete("/users/<int:user_id>")
+@require_board_key
+def remove_user(user_id: int):
+    """Remove um usuário associado (ação exclusiva do perfil Diretor)."""
+    auth_service = current_app.config["SLR_AUTH_SERVICE"]
+    member_service = current_app.config["SLR_MEMBER_SERVICE"]
+    try:
+        removed = auth_service.remove_user_by_director(
+            actor_role="diretor",
+            target_user_id=user_id,
+        )
+    except DirectorOnlyError as exc:
+        return jsonify({"error": str(exc)}), 403
+    except UserNotFoundError as exc:
+        return jsonify({"error": str(exc)}), 404
+    except AuthValidationError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    member_service.remove_member_by_email(str(removed["email"]))
+    return jsonify({"removed_user": removed}), 200

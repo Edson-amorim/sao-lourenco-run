@@ -101,3 +101,17 @@ class MemberRepository:
         with self.database.connect() as conn:
             row = conn.execute("SELECT COUNT(*) AS total FROM members").fetchone()
         return int(row["total"])
+
+    def delete_by_id(self, member_id: int) -> bool:
+        """Remove um corredor pelo ID."""
+        with self.database.connect() as conn:
+            cursor = conn.execute("DELETE FROM members WHERE id = ?", (member_id,))
+        return cursor.rowcount > 0
+
+    def delete_by_email(self, email: str) -> bool:
+        """Remove um corredor pelo e-mail normalizado."""
+        with self.database.connect() as conn:
+            cursor = conn.execute(
+                "DELETE FROM members WHERE email = ?", (email.strip().lower(),)
+            )
+        return cursor.rowcount > 0

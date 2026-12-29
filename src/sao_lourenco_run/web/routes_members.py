@@ -56,3 +56,14 @@ def export_members_email():
         return jsonify({"error": str(exc)}), 400
 
     return jsonify({"delivery": delivery}), 200
+
+
+@members_bp.delete("/<int:member_id>")
+@require_board_key
+def remove_member(member_id: int):
+    """Remove um corredor cadastrado (ação exclusiva do perfil Diretor)."""
+    member_service = current_app.config["SLR_MEMBER_SERVICE"]
+    removed = member_service.remove_member(member_id)
+    if not removed:
+        return jsonify({"error": "Corredor não encontrado para remoção."}), 404
+    return jsonify({"message": "Corredor removido com sucesso."}), 200

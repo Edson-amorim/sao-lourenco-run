@@ -270,5 +270,39 @@ class GerenciadorFluxoAcesso(
         )
     }
 
+    fun removerUsuario(idUsuario: Long): ResultadoOperacao<Usuario> {
+        val sessao = sessaoAtual
+            ?: return ResultadoOperacao.Erro(
+                CodigoErro.NAO_AUTORIZADO,
+                "Apenas o perfil Diretor pode remover usuários. Faça login como Diretor."
+            )
+
+        if (sessao.perfilSelecionado != PerfilUsuario.DIRETOR) {
+            return ResultadoOperacao.Erro(
+                CodigoErro.NAO_AUTORIZADO,
+                "Apenas o perfil Diretor pode remover usuários."
+            )
+        }
+
+        val alvo = usuarioRepositorio.buscarPorId(idUsuario)
+            ?: return ResultadoOperacao.Erro(
+                CodigoErro.NAO_ENCONTRADO,
+                "Usuário não encontrado para remoção."
+            )
+
+        if (alvo.perfil == PerfilUsuario.DIRETOR) {
+            return ResultadoOperacao.Erro(
+                CodigoErro.VALIDACAO,
+                "Não é permitido remover uma conta do perfil Diretor."
+            )
+        }
+
+        usuarioRepositorio.removerPorId(alvo.id)
+        return ResultadoOperacao.Sucesso(
+            dados = alvo,
+            mensagemAcessivel = "Associado ${alvo.nomeCompleto} removido com sucesso."
+        )
+    }
+
     fun listarComunicados(): List<Comunicado> = comunicadoRepositorio.listarTodos()
 }

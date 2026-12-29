@@ -342,6 +342,114 @@ class TestBddApiPermissoesEAcessibilidade:
         assert client.post("/api/auth/logout", headers=headers).status_code == 200
         assert client.get("/api/auth/me", headers=headers).status_code == 401
 
+    def test_dado_visitante_ou_associado_quando_tenta_remover_usuario_entao_bloqueia(
+        self, auth_service: AuthService, client
+    ):
+        # Dado um associado cadastrado pelo Diretor no serviço de domínio
+        associado = auth_service.register_associate_by_director(
+            actor_role="diretor",
+            name="Bruno Costa",
+            username="bruno.run",
+            email="bruno@exemplo.com",
+            phone="(35) 99555-1234",
+            password="SenhaBruno#1",
+        )
+
+        # Quando quem solicita a remoção não é Diretor (sem perfil ou Associado)
+        for perfil_solicitante in ("", "associado"):
+            with pytest.raises(DirectorOnlyError):
+                auth_service.remove_user_by_director(
+                    actor_role=perfil_solicitante,
+                    target_user_id=int(associado["id"]),
+                )
+
+        # E via API HTTP: Diretor cadastra um associado
+        director_headers = _login_diretor(client)
+        cad = client.post(
+            "/api/auth/register",
+            headers=director_headers,
+            json={
+                "name": "Marina Dias",
+                "username": "marina.run",
+                "email": "marina@exemplo.com",
+                "phone": "(35) 99444-5678",
+                "password": "SenhaMarina#1",
+            },
+        )
+        assert cad.status_code == 201
+        marina_id = cad.get_json()["user"]["id"]
+
+        # Visitante sem login recebe 401
+        assert client.delete(f"/api/auth/users/{marina_id}").status_code == 401
+
+        # Associado autenticado recebe 403
+        login_assoc = client.post(
+            "/api/auth/login",
+            json={
+                "profile": "associado",
+                "identifier": "marina.run",
+                "password": "SenhaMarina#1",
+            },
+        )
+        assoc_headers = {"Authorization": f"Bearer {login_assoc.get_json()['token']}"}
+        resp_assoc_delete = client.delete(
+            f"/api/auth/users/{marina_id}", headers=assoc_headers
+        )
+        assert resp_assoc_delete.status_code == 403
+
+    def test_dado_diretor_autenticado_quando_remove_associado_entao_exclui_e_invalida_acesso(
+        self, client
+    ):
+        # Dado que o Diretor entra e cadastra o associado Tiago
+        director_headers = _login_diretor(client)
+        cad = client.post(
+            "/api/auth/register",
+            headers=director_headers,
+            json={
+                "name": "Tiago Ribeiro",
+                "username": "tiago.run",
+                "email": "tiago@exemplo.com",
+                "phone": "(35) 99333-4455",
+                "password": "SenhaTiago#1",
+            },
+        )
+        assert cad.status_code == 201
+        tiago_id = cad.get_json()["user"]["id"]
+
+        # Tiago faz login antes de ser removido
+        login_tiago = client.post(
+            "/api/auth/login",
+            json={
+                "profile": "associado",
+                "identifier": "tiago.run",
+                "password": "SenhaTiago#1",
+            },
+        )
+        assert login_tiago.status_code == 200
+        tiago_headers = {"Authorization": f"Bearer {login_tiago.get_json()['token']}"}
+
+        # Quando o Diretor remove o associado Tiago
+        resp_remove = client.delete(f"/api/auth/users/{tiago_id}", headers=director_headers)
+        assert resp_remove.status_code == 200
+        assert resp_remove.get_json()["removed_user"]["username"] == "tiago.run"
+
+        # Então a sessão antiga do Tiago é invalidada e ele não consegue mais entrar
+        assert client.get("/api/auth/me", headers=tiago_headers).status_code == 401
+        tentativa_login = client.post(
+            "/api/auth/login",
+            json={
+                "profile": "associado",
+                "identifier": "tiago.run",
+                "password": "SenhaTiago#1",
+            },
+        )
+        assert tentativa_login.status_code == 401
+
+        # E o Diretor não pode remover a própria conta de Diretor
+        diretor_id = client.get("/api/auth/me", headers=director_headers).get_json()["user"]["id"]
+        resp_self = client.delete(f"/api/auth/users/{diretor_id}", headers=director_headers)
+        assert resp_self.status_code == 400
+
     def test_dado_pagina_web_quando_carregada_entao_exibe_escolha_nativa_de_perfil_antes_do_login(
         self, client
     ):

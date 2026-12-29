@@ -212,4 +212,47 @@ class BddSelecaoPerfilELoginTest {
         assertEquals("35999887766", digitos)
         assertEquals(TipoIdentificador.TELEFONE, tipo)
     }
+
+    @Test
+    fun dadoVisitanteOuAssociado_quandoTentaRemoverUsuario_entaoRecusaPorFaltaDePermissao() {
+        // Dado que não há usuário autenticado
+        val semLogin = gerenciador.removerUsuario(2L)
+        assertEquals(CodigoErro.NAO_AUTORIZADO, (semLogin as ResultadoOperacao.Erro).codigo)
+
+        // Dado um associado autenticado tentando remover usuário
+        gerenciador.selecionarPerfil(PerfilUsuario.ASSOCIADO)
+        assertTrue(gerenciador.entrar("maria.slr", "Associado#2026") is ResultadoOperacao.Sucesso)
+
+        val comoAssociado = gerenciador.removerUsuario(2L)
+        val erro = comoAssociado as ResultadoOperacao.Erro
+        assertEquals(CodigoErro.NAO_AUTORIZADO, erro.codigo)
+        assertTrue(erro.mensagemAcessivel.lowercase().contains("diretor"))
+    }
+
+    @Test
+    fun dadoDiretorAutenticado_quandoRemoveAssociado_entaoExcluiERevogaLoginMasProtegeDiretor() {
+        // Dado o Diretor autenticado
+        gerenciador.selecionarPerfil(PerfilUsuario.DIRETOR)
+        val sessaoDiretor = (gerenciador.entrar("diretor.slr", "Diretoria#2026") as ResultadoOperacao.Sucesso).dados
+
+        // Quando tenta remover a própria conta de Diretor
+        val tentativaRemoverDiretor = gerenciador.removerUsuario(sessaoDiretor.usuario.id)
+        // Então o sistema protege a conta de Diretor
+        assertEquals(CodigoErro.VALIDACAO, (tentativaRemoverDiretor as ResultadoOperacao.Erro).codigo)
+
+        // Quando remove a associada Maria
+        val associadosAntes = (gerenciador.listarAssociados() as ResultadoOperacao.Sucesso).dados
+        val maria = associadosAntes.first { it.nomeUsuario == "maria.slr" }
+        val remocao = gerenciador.removerUsuario(maria.id)
+        assertTrue(remocao is ResultadoOperacao.Sucesso)
+
+        // Então Maria some da lista e não consegue mais entrar
+        val associadosDepois = (gerenciador.listarAssociados() as ResultadoOperacao.Sucesso).dados
+        assertTrue(associadosDepois.none { it.id == maria.id })
+
+        gerenciador.sair()
+        gerenciador.selecionarPerfil(PerfilUsuario.ASSOCIADO)
+        val loginRemovido = gerenciador.entrar("maria.slr", "Associado#2026")
+        assertEquals(CodigoErro.CREDENCIAIS_INVALIDAS, (loginRemovido as ResultadoOperacao.Erro).codigo)
+    }
 }

@@ -135,4 +135,29 @@ class BddTesteDeMesaVerificacaoTest {
         assertEquals(CodigoErro.CREDENCIAIS_INVALIDAS, (res as ResultadoOperacao.Erro).codigo)
         assertNull(g.sessaoAtual)
     }
+
+    @Test
+    fun fluxo7_remocaoExclusivaPeloDiretorEBloqueioParaAssociado() {
+        val g = novoGerenciador()
+
+        // Passo 1: Associado autenticado tenta remover usuário -> bloqueado
+        g.selecionarPerfil(PerfilUsuario.ASSOCIADO)
+        assertTrue(g.entrar("maria.slr", "Associado#2026") is ResultadoOperacao.Sucesso)
+        val recusaAssoc = g.removerUsuario(2L)
+        assertEquals(CodigoErro.NAO_AUTORIZADO, (recusaAssoc as ResultadoOperacao.Erro).codigo)
+
+        // Passo 2: Diretor autentica e remove a associada Maria
+        g.sair()
+        g.selecionarPerfil(PerfilUsuario.DIRETOR)
+        assertTrue(g.entrar("diretor.slr", "Diretoria#2026") is ResultadoOperacao.Sucesso)
+        val maria = (g.listarAssociados() as ResultadoOperacao.Sucesso).dados.first { it.nomeUsuario == "maria.slr" }
+        val sucessoRemocao = g.removerUsuario(maria.id)
+        assertTrue(sucessoRemocao is ResultadoOperacao.Sucesso)
+
+        // Passo 3: Maria tenta fazer login novamente -> credenciais inválidas
+        g.sair()
+        g.selecionarPerfil(PerfilUsuario.ASSOCIADO)
+        val tentativa = g.entrar("maria.slr", "Associado#2026")
+        assertEquals(CodigoErro.CREDENCIAIS_INVALIDAS, (tentativa as ResultadoOperacao.Erro).codigo)
+    }
 }

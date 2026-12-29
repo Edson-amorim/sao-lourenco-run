@@ -13,8 +13,8 @@ Localização do projeto: `C:\sao-lourenco-run`
 
 1. **Aplicativo rodando no Android**: projeto Android nativo em `android/`, compilando APK instalável em `android/app/build/outputs/apk/debug/app-debug.apk`.
 2. **Dois perfis distintos (Diretor e Associado)**:
-   - **Diretor**: cadastra novos associados, publica comunicados oficiais, consulta a lista de associados e acessa o painel administrativo.
-   - **Associado**: não cria conta própria; apenas faz login com as credenciais cadastradas pelo Diretor, consulta seus dados de corredor e lê os comunicados oficiais.
+   - **Diretor**: cadastra e remove associados (com diálogo de confirmação acessível e proteção contra remoção de conta de Diretor), publica comunicados oficiais, consulta a lista de associados e acessa o painel administrativo.
+   - **Associado**: não cria nem remove contas; apenas faz login com as credenciais cadastradas pelo Diretor, consulta seus dados de corredor e lê os comunicados oficiais.
 3. **Escolha obrigatória de perfil antes do login**:
    - Passo 1: o usuário escolhe Diretor ou Associado.
    - Passo 2: após escolher o perfil, informa nome de usuário, endereço de e-mail ou telefone (com normalização automática de máscara) e senha.
@@ -23,9 +23,9 @@ Localização do projeto: `C:\sao-lourenco-run`
    - **Android**: usa componentes nativos do Material 3 e semântica nativa do Android (`heading()`, `selectableGroup()`, `Role.RadioButton`, `LiveRegionMode.Polite`, `PasswordVisualTransformation`, botões com altura mínima de 56dp, `KeyboardType` adequado e contraste do sistema).
    - **Web**: HTML5 semântico em `pt-BR` com `fieldset`/`legend`, `input type="radio"`, rótulos associados (`label for`), landmarks, skip link e regiões `aria-live="polite"`.
 5. **Testes TDD no padrão BDD e Teste de Mesa**:
-   - Testes BDD em Python: `tests/test_bdd_autenticacao_perfis.py` (16 testes BDD somados aos 29 testes existentes = 45 testes passando).
-   - Testes BDD em Kotlin/Android: `android/app/src/test/java/br/com/saolourencorun/BddSelecaoPerfilELoginTest.kt` e `BddTesteDeMesaVerificacaoTest.kt` (14 testes passando).
-   - Teste de Mesa acessível e linear: `TESTE_DE_MESA.md` (6 fluxos completos rastreados passo a passo e verificados por testes automatizados).
+   - Testes BDD em Python: `tests/test_bdd_autenticacao_perfis.py` (18 testes BDD somados aos 29 testes existentes = 47 testes passando).
+   - Testes BDD em Kotlin/Android: `android/app/src/test/java/br/com/saolourencorun/BddSelecaoPerfilELoginTest.kt` e `BddTesteDeMesaVerificacaoTest.kt` (17 testes passando).
+   - Teste de Mesa acessível e linear: `TESTE_DE_MESA.md` (7 fluxos completos rastreados passo a passo e verificados por testes automatizados).
 
 ## Contas Iniciais de Demonstração
 
